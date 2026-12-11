@@ -76,7 +76,8 @@ func _start() -> void:
 	check(leftovers == 0, "Точки главы 1 убраны")
 
 	var aims := {
-		"crowbar": [Vector3(-59.6, 0.62, -231.62), Vector3(-59.6, 0.15, -233.2)],
+		# Монтировка теперь в сарае во дворе (у западной стены), целимся изнутри сарая
+		"crowbar": [ch.CROWBAR_AT, Vector3(-70.2, 0.15, -238.5)],
 		"board1": [Vector3(-62.0, 1.88, -231.4), Vector3(-62.0, 0.15, -233.4)],
 	}
 	for key in aims:

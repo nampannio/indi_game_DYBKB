@@ -469,18 +469,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	if is_dead or is_in_cutscene or GameManager.is_reading_note:
 		return
 
-	# [Tab / X / Геймпад X] — Открыть / закрыть рюкзак-инвентарь
-	if event.is_action_pressed("toggle_backpack"):
-		GameManager.toggle_backpack()
-		get_viewport().set_input_as_handled()
-		return
-
+	# Рюкзака по Tab больше нет: предметы в пяти ячейках внизу слева, [1]–[5] или колесо мыши
 	if event is InputEventKey and event.pressed and not event.echo:
-		if event.keycode == KEY_TAB or event.keycode == KEY_X:
-			GameManager.toggle_backpack()
-			get_viewport().set_input_as_handled()
-			return
-		elif event.keycode == KEY_ESCAPE and GameManager.is_backpack_open:
+		if event.keycode == KEY_ESCAPE and GameManager.is_backpack_open:
 			GameManager.close_backpack()
 			get_viewport().set_input_as_handled()
 			return
@@ -490,7 +481,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 			return
 
-		elif not GameManager.is_backpack_open and event.keycode >= KEY_1 and event.keycode <= KEY_6:
+		elif not GameManager.is_backpack_open and event.keycode >= KEY_1 and event.keycode < KEY_1 + GameManager.MAX_BACKPACK_SLOTS:
 			var slot_idx = event.keycode - KEY_1
 			_select_quick_slot(slot_idx)
 			get_viewport().set_input_as_handled()
@@ -504,7 +495,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventJoypadButton and event.pressed:
 		GameManager.is_gamepad = true
 		if event.button_index == JOY_BUTTON_X:
-			GameManager.toggle_backpack()
+			# Геймпад X: следующая ячейка (вместо рюкзака)
+			_cycle_quick_slot(1)
 			get_viewport().set_input_as_handled()
 			return
 		elif event.button_index in [JOY_BUTTON_B, JOY_BUTTON_START, JOY_BUTTON_BACK] and GameManager.is_backpack_open:
@@ -608,8 +600,7 @@ func _physics_process(delta: float) -> void:
 	if rt_is_down or lt_is_down or joy_a_down or joy_b_down or joy_x_down or joy_y_down or joy_lb_down or joy_rb_down:
 		GameManager.is_gamepad = true
 
-	if joy_x_just_pressed:
-		GameManager.toggle_backpack()
+	# joy_x_just_pressed: смена ячейки уже обработана в _unhandled_input (JOY_BUTTON_X)
 
 	if GameManager.is_reading_note:
 		velocity = Vector3.ZERO
@@ -1096,7 +1087,7 @@ func _try_step_up(move_dir: Vector3, delta: float) -> void:
 				velocity.y = 0.0
 
 # ──────────────────────────────────────────────
-#  Быстрые слоты инвентаря [1]..[6] и колесико мыши
+#  Быстрые слоты инвентаря [1]..[5] и колесико мыши
 # ──────────────────────────────────────────────
 func _select_quick_slot(slot_idx: int) -> void:
 	if is_hiding or is_dead:
@@ -2031,8 +2022,8 @@ func _update_hover_hint() -> void:
 	if not GameManager.ui_ref:
 		return
 	if is_hiding:
-		var exit_hint = "[ЛКМ / RT]  Выйти из шкафа    [Зажмите Q / Y]  Задержать дыхание" if hiding_type == "wardrobe" else "[ЛКМ / RT]  Вылезти из-под кровати    [Зажмите Q / Y]  Задержать дыхание"
-		GameManager.ui_ref.call("show_interact_hint", exit_hint)
+		# Кнопки укрытия уже пишет сам оверлей укрытия (UI.hiding_prompt); вторая строка налезала на неё
+		GameManager.ui_ref.call("show_interact_hint", "")
 		GameManager.ui_ref.call("update_escape_checklist", {})
 		GameManager.ui_ref.call("set_crosshair_hover", false)
 		_remove_highlight()

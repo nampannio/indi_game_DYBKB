@@ -40,7 +40,7 @@ var player_idle_timer: float = 0.0
 var player_last_pos: Vector3 = Vector3.ZERO
 var monster_hunt_timer: float = 0.0
 
-const MAX_BACKPACK_SLOTS: int = 6
+const MAX_BACKPACK_SLOTS: int = 5   # пять ячеек внизу слева, клавиши [1]–[5]
 var is_backpack_open: bool = false
 var active_item_index: int = -1
 var show_viewmodel_arms: bool = false
@@ -832,7 +832,7 @@ func get_backpack_items() -> Array[Dictionary]:
 	for prop in stored_props:
 		items.append(prop)
 
-	# Строгое ограничение: ровно MAX_BACKPACK_SLOTS (6) слотов
+	# Строгое ограничение: ровно MAX_BACKPACK_SLOTS (5) слотов
 	var result: Array[Dictionary] = []
 	for i in range(MAX_BACKPACK_SLOTS):
 		if i < items.size():

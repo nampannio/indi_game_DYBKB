@@ -103,8 +103,14 @@ func _start() -> void:
 	pro.spots.washer.interact(player)
 	check(not pro.washer_running, "Стиралка без одежды не запускается")
 
-	pro.spots.pizza.interact(player)
-	check(pro.pizza_eaten and not pro.spots.has("pizza"), "Пицца съедена")
+	# Пицца по куску, между кусками пауза: в тесте паузу пропускаем
+	for i in range(pro.PIZZA_TO_EAT):
+		pro.spots.pizza.interact(player)
+		if i == 0:
+			pro.spots.pizza.interact(player)
+			check(pro.pizza_slices == 1, "Второй кусок только после паузы")
+		pro._pizza_ready_at = 0.0
+	check(pro.pizza_eaten and pro.pizza_slices == pro.PIZZA_TO_EAT, "Пицца съедена (%d куска)" % pro.pizza_slices)
 	await shot("pro_pizza_after.png")
 	await wait(0.9)
 	print("task: ", missions.current_text())

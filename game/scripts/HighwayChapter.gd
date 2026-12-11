@@ -53,7 +53,7 @@ const FRONT_DOOR := Vector3(-53.0, 0.16, -225.0)
 const SAM_DOOR := Vector3(-59.0, 3.48, -228.0)
 const SAM_WARDROBE := Vector3(-70.48, 3.48, -229.85)   # шкаф в углу комнаты Сэма: в нём Итан прячется от существа
 const GARAGE_PEEK := Vector3(-53.6, 0.2, -204.6)
-const CREATURE_WAIT := Vector3(-46.5, 0.0, -199.6)
+const CREATURE_WAIT := Vector3(-49.4, 0.0, -201.3)   # на открытом месте во дворе: из-за угла гаража его видно, деревья не закрывают
 const FATHER_LINE := "Прости меня, пап… Я обещал, что буду приезжать. Каждый раз говорил себе: в следующие выходные. А потом перестал даже звонить. Ты ждал меня, а я так и не приехал. Теперь мне некому сказать «прости»."
 const SAM_LINE := "Эх, брат… Ты остался здесь один, а я сбежал. Ты взял всё на себя, а я даже не спросил, как ты. Где же ты, Сэм?.."
 const RULES := "Увидишь чёрного оленя — не останавливайся.\nПозовут по имени — не отзывайся.\nИдёт следом — не оборачивайся."
@@ -65,6 +65,13 @@ var _creature_gait := "idle"
 var _creature_speed := 0.0
 var _spots: Array = []
 var _count: Label
+var _sam_at := -100.0      # когда Итан начал говорить в комнате Сэма
+var _run_t := 0.0          # сколько бежит по дому во время побега
+var _call_spot: StorySpot
+var _names_spot: StorySpot
+var _peek_spot: StorySpot
+var _peeking := false
+var _creature_walk: Tween
 
 
 func _ready() -> void:
@@ -167,8 +174,9 @@ func _build_screen() -> void:
 	box.custom_minimum_size = Vector2(1100.0, 0.0)
 	box.offset_left = -550.0
 	box.offset_right = 550.0
-	box.offset_top = -150.0
-	box.offset_bottom = -70.0
+	# Субтитры выше строки подсказки [ЛКМ / E], чтобы не налезали друг на друга
+	box.offset_top = -195.0
+	box.offset_bottom = -115.0
 	box.alignment = BoxContainer.ALIGNMENT_END
 	box.modulate.a = 0.0
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -301,12 +309,12 @@ func _setup_missions() -> void:
 	_missions.setup([
 		{"text": "Дойди до дома отца", "done": func(): return _done.has("porch")},
 		{"text": "Позови у двери", "done": func(): return _done.has("called")},
-		{"text": "Поднимись в комнату отца", "done": func(): return _done.has("father")},
+		{"text": "Осмотри комнату отца", "done": func(): return _done.has("father")},
 		{"text": "Зайди в комнату Сэма", "done": func(): return _done.has("sam")},
 		{"text": "Найди ваше с Сэмом место", "done": func(): return _done.has("names")},
 		{"text": "Спрячься в шкаф в комнате Сэма", "done": func(): return _done.has("hidden")},
 		{"text": "Не шевелись", "done": func(): return _done.has("creature_gone")},
-		{"text": "Тихо выйди из дома", "done": func(): return _done.has("tripped")},
+		{"text": "Тихо выйди из дома, не беги", "done": func(): return _done.has("tripped")},
 		{"text": "Спрячься за гаражом", "done": func(): return _done.has("at_garage")},
 		{"text": "Выгляни из-за угла", "done": func(): return _done.has("peeked")},
 		{"text": "Иди вдоль стены к другому углу", "done": func(): return _ending},
@@ -1162,20 +1170,32 @@ func _update_story(pos: Vector3) -> void:
 		_say("ИТАН", "Полицейская лента… Дверь не заперта: здесь уже побывала полиция.", 3.6)
 
 	var inside := pos.x > -71.0 and pos.x < -53.2 and pos.z > -231.0 and pos.z < -219.0
+	# Вошёл, не позвав: Итан всё равно окликает дом (сюжетная реплика не пропадает)
 	if inside and not _done.has("called") and pos.x < -54.5:
-		_done["called"] = true
+		_on_call()
 	if inside and pos.y > 2.8 and pos.x < -59.3 and pos.z > -225.0 and _once("father_room"):
 		_say("ИТАН", "Комната отца…", 1.8)
 	if _done.has("father") and inside and pos.y > 2.8 and pos.x < -59.4 and pos.z < -225.3 and _once("sam"):
+		_sam_at = _t
 		_say("ИТАН", SAM_LINE, 7.2)
-	if _done.has("sam") and inside and pos.y > 2.8 and pos.x > -61.4 and pos.z < -226.6 and pos.z > -229.4 and _t > 0.0 and _once("memory"):
+	# «Наше место» вспоминается у двери, когда Итан уже договорил про брата и повернулся к выходу
+	var sam_said := _done.has("sam") and _t - _sam_at > 7.4 and preload("res://scripts/GameVoice.gd").left() <= 0.0
+	if sam_said and inside and pos.y > 2.8 and pos.x > -61.4 and pos.z < -226.6 and pos.z > -229.4 and _once("memory"):
 		_say("ИТАН", "Постой… Наше место. Мы с Сэмом написали там имена — в углу, где никто не заметит.", 4.6)
+	# Побег: бегом по дому нельзя, существо слышит
+	if _done.has("creature_gone") and not _done.has("tripped") and not _caught and inside:
+		_run_t = _run_t + get_process_delta_time() if _player.get("is_sprinting") == true else 0.0
+		if _run_t > 0.35:
+			_run_t = 0.0
+			_on_heard_running()
 
 	# Побег: снаружи Итан бежит и спотыкается
 	if _done.has("creature_gone") and pos.x > -50.0 and pos.y < 1.5 and absf(pos.z + 223.0) < 8.0 and _once("tripped"):
 		_run_trip()
 	if _done.has("tripped") and pos.x > -55.4 and pos.x < -53.2 and pos.z > -212.6 and pos.z < -204.0 and _once("at_garage"):
 		_say("ИТАН", "Сердце колотится… Надо увидеть, что это.", 3.0)
+		# Выглянуть можно сразу: существо само встанет на место, когда игрок выглянет
+		_show_peek_spot()
 	if _done.has("peeked") and pos.z < -212.4 and pos.x > -55.4 and pos.x < -52.6 and _once("corner"):
 		_run_corner()
 
@@ -1271,6 +1291,42 @@ func _build_chapter_props() -> void:
 	circle.outline_size = 0
 	add_child(circle)
 	circle.global_position = Vector3(-63.05, 4.98, -219.31)
+	_crumple_sheet.call_deferred()
+
+
+# Смятая простыня на кровати отца (по сюжету «как будто он встал минуту назад»).
+# Высоту берём по самому матрасу (широкая плоская деталь кровати), а не по коллизии:
+# коллизия кровати — коробка до верха изголовья, и простыня по ней висела в воздухе.
+const FATHER_BED := Vector3(-69.3, 0.0, -220.7)
+func _crumple_sheet() -> void:
+	# Только в главе 1: в главе 3 (та же карта после подвала) кровать отодвигают, и складки повисли бы
+	if _basement_mode:
+		return
+	await get_tree().process_frame
+	var top := -INF
+	for n in get_parent().find_children("*", "MeshInstance3D", true, false):
+		var mi := n as MeshInstance3D
+		# Видимость не проверяем: пока игрок снаружи, внутренности дома скрыты (_set_interior)
+		if mi.mesh == null:
+			continue
+		var box: AABB = mi.global_transform * mi.mesh.get_aabb()
+		var c := box.get_center()
+		if Vector2(c.x - FATHER_BED.x, c.z - FATHER_BED.z).length() > 0.8 or box.position.y < 3.3 or box.end.y > 4.3:
+			continue
+		# Матрас: широкий (больше 1 м по обеим сторонам) и невысокий
+		if box.size.x > 1.0 and box.size.z > 1.0 and box.size.y < 0.45:
+			top = maxf(top, box.end.y)
+	if top == -INF:
+		return
+	# Тон того же одеяла, что на кровати: складки читаются как смятая постель, а не как белые коробки
+	var sheet := _flat_mat(Color(0.4, 0.42, 0.5))
+	# Откинутый край и складки ближе к изножью, тонкие и низкие
+	for f in [
+		[Vector3(0.55, 0.03, 1.2), Vector3(0.45, 0.012, 0.0), Vector3(0.0, 6.0, 2.0)],
+		[Vector3(0.3, 0.045, 1.0), Vector3(0.72, 0.03, -0.05), Vector3(3.0, -12.0, -7.0)],
+		[Vector3(0.22, 0.05, 0.55), Vector3(0.88, 0.045, 0.2), Vector3(-4.0, 25.0, 9.0)],
+	]:
+		_prop(f[0], FATHER_BED + Vector3(0.0, top, 0.0) + (f[1] as Vector3), f[2], sheet)
 
 
 func _flat_mat(c: Color) -> StandardMaterial3D:
@@ -1326,20 +1382,21 @@ func _open_front_door() -> void:
 				n.queue_free()
 	if _basement_mode:
 		return
-	_spot(FRONT_DOOR + Vector3(0.85, 1.0, 0.0), Vector3(0.6, 2.0, 1.8), "Позвать", _on_call)
+	_call_spot = _spot(FRONT_DOOR + Vector3(0.85, 1.0, 0.0), Vector3(0.6, 2.0, 1.8), "Позвать", _on_call)
 	_spot(Vector3(-69.3, 3.95, -220.7), Vector3(2.3, 1.0, 1.7), "Посмотреть на кровать", _on_father_bed)
 	_spot(Vector3(-67.45, 4.32, -219.5), Vector3(0.4, 0.35, 0.3), "Взять фотографию", _on_clue.bind("Семейное фото… Отец, Сэм, я. И ещё кто-то: его лицо зачёркнуто ручкой. Кто это?"))
 	_spot(Vector3(-64.0, 4.26, -219.5), Vector3(0.4, 0.25, 0.4), "Открыть дневник", _on_clue.bind("Дневник отца. Последние страницы вырваны."))
 	_spot(Vector3(-63.1, 5.05, -219.35), Vector3(0.45, 0.55, 0.2), "Посмотреть календарь", _on_clue.bind("Календарь. Обведено число… Это день, когда я разбился на дороге."))
 	_spot(Vector3(-63.25, 4.25, -219.62), Vector3(0.3, 0.2, 0.3), "Включить диктофон", _on_tape)
 	_spot(Vector3(-53.45, 1.55, -227.2), Vector3(0.25, 0.8, 1.2), "Прочитать", _on_clue.bind("Это почерк отца… Те же правила, что у бабушки на заправке. Он знал."))
-	_spot(Vector3(-70.45, 3.7, -230.55), Vector3(0.9, 0.8, 0.5), "Присмотреться к углу", _on_names)
+	_names_spot = _spot(Vector3(-70.45, 3.7, -230.55), Vector3(0.9, 0.8, 0.5), "Присмотреться к углу", _on_names)
 
 
 func _on_call() -> void:
 	if _done.has("called"):
 		return
 	_done["called"] = true
+	_drop(_call_spot)
 	_say("ИТАН", "Здесь кто-нибудь есть?", 2.2)
 	await get_tree().create_timer(2.8, false).timeout
 	_say("", "Тишина.", 1.8)
@@ -1371,6 +1428,7 @@ func _on_names() -> void:
 	if not _done.has("sam") or _done.has("names"):
 		return
 	_done["names"] = true
+	_drop(_names_spot)
 	_say("ИТАН", "«СЭМ» и «ИТАН»… Детский почерк. А над ними…", 3.2)
 	await get_tree().create_timer(3.6, false).timeout
 	_say("", "«ИТАН, ЕСЛИ ТЫ ЭТО ЧИТАЕШЬ — БЕГИ. ОНО ИДЁТ…»", 4.2)
@@ -1636,6 +1694,18 @@ func _on_caught() -> void:
 	_run_hooves(true)
 
 
+# Побежал по дому после того, как существо ушло: оно слышит, всё заново из шкафа
+func _on_heard_running() -> void:
+	if _caught:
+		return
+	_done.erase("creature_gone")
+	_done.erase("hidden")
+	for k in range(3):
+		_hoof("wood", Vector3(-58.0, 3.6, -222.6), 4.0)
+	_say("ИТАН", "Слишком громко… Оно услышало.", 1.6)
+	_on_caught()
+
+
 # ─── Глава 1: побег ───────────────────────────────────────────────────────────
 
 func _run_trip() -> void:
@@ -1667,28 +1737,58 @@ func _run_trip() -> void:
 	_creature_gait = "walk"
 	_creature_speed = 1.1
 	for target: Vector3 in [Vector3(-45.0, 0.0, -219.0), Vector3(-38.6, 0.0, -212.0), Vector3(-38.6, 0.0, -202.0), CREATURE_WAIT]:
-		if _done.has("peeked"):
-			break
+		if _peeking or _done.has("peeked"):
+			return
 		var from := _creature.global_position
 		_creature.rotation.y = atan2(target.x - from.x, target.z - from.z) + PI
-		var walk := create_tween()
-		walk.tween_property(_creature, "global_position", target, from.distance_to(target) / 2.4)
-		await walk.finished
+		_creature_walk = create_tween()
+		_creature_walk.tween_property(_creature, "global_position", target, from.distance_to(target) / 2.4)
+		# Не await finished: если игрок выглянет раньше, шаг обрывается (kill) и сигнала не будет
+		while is_instance_valid(_creature_walk) and _creature_walk.is_valid() and _creature_walk.is_running():
+			await get_tree().process_frame
+	if _peeking or _done.has("peeked"):
+		return
 	_creature_gait = "idle"
 	_creature_speed = 0.0
-	_spot(GARAGE_PEEK + Vector3(0.1, 1.2, 0.3), Vector3(1.2, 2.0, 1.4), "Выглянуть из-за угла", _on_peek)
+	_show_peek_spot()
+
+
+func _show_peek_spot() -> void:
+	if is_instance_valid(_peek_spot) or _done.has("peeked"):
+		return
+	_peek_spot = _spot(GARAGE_PEEK + Vector3(0.1, 1.2, 0.3), Vector3(1.2, 2.0, 1.4), "Выглянуть из-за угла", _on_peek)
+
+
+# Лунный контровой свет и слабая подсветка спереди: силуэт видно, но не в подробностях
+func _peek_lights(model: Node3D) -> void:
+	for l in [[Vector3(0.0, 2.6, 2.2), Color(0.55, 0.65, 0.95), 4.0, 5.0], [Vector3(-2.0, 1.6, -1.2), Color(0.45, 0.5, 0.62), 1.3, 4.0]]:
+		var o := OmniLight3D.new()
+		o.light_color = l[1]
+		o.light_energy = l[2]
+		o.omni_range = l[3]
+		o.shadow_enabled = false
+		model.add_child(o)
+		o.position = l[0]
 
 
 func _on_peek() -> void:
 	if _done.has("peeked") or not _done.has("at_garage"):
 		return
-	for s in _spots:
-		if is_instance_valid(s) and (s as StorySpot).hint.ends_with("Выглянуть из-за угла"):
-			_drop(s)
+	_drop(_peek_spot)
+	_peeking = true
 	_player.set("is_in_cutscene", true)
+	if _creature_walk and _creature_walk.is_valid():
+		_creature_walk.kill()
+	if not is_instance_valid(_creature):
+		_creature = SkinwalkerModel.new()
+		get_tree().current_scene.add_child(_creature)
+		_dim_outline(_creature)
 	if is_instance_valid(_creature):
+		_creature_gait = "idle"
+		_creature_speed = 0.0
 		_creature.global_position = CREATURE_WAIT
 		_creature.rotation.y = atan2(-1.0, 0.0)
+		_peek_lights(_creature)
 	var start := _player.global_position
 	var peek := Vector3(-53.25, start.y, -203.55)
 	var look := CREATURE_WAIT - peek

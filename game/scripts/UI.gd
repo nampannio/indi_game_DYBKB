@@ -22,7 +22,7 @@ const CONTROLS_LIST = [
 	["C", "присесть"],
 	["ЛКМ / E", "действие"],
 	["F", "фонарик"],
-	["TAB", "рюкзак"],
+	["1–5 / колесо", "предметы"],
 	["ПКМ", "выбросить предмет"],
 	["Q (зажать)", "не дышать рядом с монстром"],
 	["Z / V (зажать)", "выглянуть из-за угла"],
@@ -85,7 +85,7 @@ var backpack_open_tween: Tween = null
 var hand_left_rect: TextureRect = null
 var hand_right_rect: TextureRect = null
 
-# ── Быстрый хотбар предметов на HUD [1]..[6] ──
+# ── Быстрый хотбар предметов на HUD [1]..[5] ──
 var hotbar_container: PanelContainer = null
 var hotbar_slots: Array[PanelContainer] = []
 var hotbar_slot_buttons: Array[Button] = []
@@ -181,8 +181,8 @@ func _build_ui() -> void:
 	# ── Реалистичный индикатор выносливости (Stamina Bar) ──
 	_build_stamina_ui()
 
-	# ── Быстрый хотбар предметов [1]..[6] (убран: инвентарь только через Tab) ──
-	# _build_hotbar_ui()
+	# ── Пять ячеек предметов внизу слева, [1]..[5] (рюкзака по Tab нет) ──
+	_build_hotbar_ui()
 
 	# ── [E] Контекстная подсказка взаимодействия ──
 	interact_lbl = Label.new()
@@ -303,15 +303,17 @@ func _on_stamina_changed(cur_stamina: float, max_stamina: float, is_exhausted: b
 		fg_mat.bg_color = HUD_ACCENT if is_exhausted else HUD_TEXT
 
 # ══════════════════════════════════════════════
-#  Быстрый HUD Хотбар предметов [1]..[6]
+#  Быстрый HUD Хотбар предметов [1]..[5]
 # ══════════════════════════════════════════════
 func _build_hotbar_ui() -> void:
 	hotbar_container = PanelContainer.new()
 	hotbar_container.name = "HUDHotbar"
-	hotbar_container.set_anchor_and_offset(SIDE_RIGHT, 0.5, 172)
-	hotbar_container.set_anchor_and_offset(SIDE_LEFT, 0.5, -172)
-	hotbar_container.set_anchor_and_offset(SIDE_BOTTOM, 1.0, -38)
-	hotbar_container.set_anchor_and_offset(SIDE_TOP, 1.0, -96)
+	# Внизу слева, над полоской микрофона: 5 ячеек по 52 px
+	var n_slots: int = GameManager.MAX_BACKPACK_SLOTS
+	hotbar_container.set_anchor_and_offset(SIDE_LEFT, 0.0, 26)
+	hotbar_container.set_anchor_and_offset(SIDE_RIGHT, 0.0, 26 + n_slots * 52 + (n_slots - 1) * 6 + 10)
+	hotbar_container.set_anchor_and_offset(SIDE_BOTTOM, 1.0, -42)
+	hotbar_container.set_anchor_and_offset(SIDE_TOP, 1.0, -42 - 60)
 	hotbar_container.mouse_filter = Control.MOUSE_FILTER_PASS
 
 	var hb_style = StyleBoxFlat.new()
@@ -329,7 +331,7 @@ func _build_hotbar_ui() -> void:
 	root_ctrl.add_child(hotbar_container)
 
 	var hbox = HBoxContainer.new()
-	hbox.alignment = BoxContainer.ALIGNMENT_CENTER
+	hbox.alignment = BoxContainer.ALIGNMENT_BEGIN
 	hbox.add_theme_constant_override("separation", 6)
 	hbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hbox.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -341,9 +343,9 @@ func _build_hotbar_ui() -> void:
 	hotbar_slot_numbers.clear()
 	hotbar_slot_counts.clear()
 
-	for i in range(6):
+	for i in range(n_slots):
 		var slot_p = PanelContainer.new()
-		slot_p.custom_minimum_size = Vector2(48, 48)
+		slot_p.custom_minimum_size = Vector2(52, 52)
 		slot_p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		slot_p.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		slot_p.mouse_filter = Control.MOUSE_FILTER_PASS
@@ -377,7 +379,7 @@ func _build_hotbar_ui() -> void:
 		inner.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		slot_p.add_child(inner)
 
-		# Цифра слота (1..6)
+		# Цифра слота (1..5)
 		var num_lbl = Label.new()
 		num_lbl.text = str(i + 1)
 		num_lbl.add_theme_font_size_override("font_size", 9)
@@ -421,7 +423,7 @@ func _refresh_hotbar() -> void:
 	var items: Array[Dictionary] = GameManager.get_backpack_items()
 	var active_idx: int = GameManager.active_item_index
 
-	for i in range(6):
+	for i in range(hotbar_slots.size()):
 		var slot_p = hotbar_slots[i]
 		var icn = hotbar_slot_icons[i]
 		var num = hotbar_slot_numbers[i]
@@ -1141,7 +1143,7 @@ func _build_backpack_ui() -> void:
 	main_vb.add_child(slots_hb)
 
 	backpack_slot_buttons.clear()
-	for i in range(6):
+	for i in range(GameManager.MAX_BACKPACK_SLOTS):
 		var btn = Button.new()
 		btn.custom_minimum_size = Vector2(82, 82)
 		btn.size = Vector2(82, 82)
@@ -1320,7 +1322,7 @@ func _refresh_backpack() -> void:
 	var items = GameManager.get_backpack_items()
 	var act_idx = GameManager.active_item_index
 
-	for i in range(6):
+	for i in range(backpack_slot_buttons.size()):
 		var btn = backpack_slot_buttons[i]
 		for c in btn.get_children():
 			c.queue_free()
@@ -1447,7 +1449,7 @@ func _process(delta: float) -> void:
 			hotbar_fade_timer -= delta
 			hotbar_container.modulate.a = lerpf(hotbar_container.modulate.a, 1.0, delta * 12.0)
 		else:
-			hotbar_container.modulate.a = lerpf(hotbar_container.modulate.a, 0.55, delta * 2.5)
+			hotbar_container.modulate.a = lerpf(hotbar_container.modulate.a, 0.85, delta * 2.5)
 
 	# ── Виртуальный курсор мыши на стике геймпада при открытом рюкзаке ──
 	if GameManager and GameManager.is_backpack_open:
@@ -2213,10 +2215,11 @@ func _build_controls_help() -> void:
 		["WASD", "идти"],
 		["ЛКМ / E", "действие"],
 		["F", "фонарик"],
-		["TAB", "рюкзак"],
+		["1–5", "предметы"],
 		["ESC", "пауза и все кнопки"],
 	]
-	_add_controls_rows(controls_help, rows, 30.0, 540.0, 24.0)
+	# Выше пяти ячеек предметов, чтобы не налезать на них
+	_add_controls_rows(controls_help, rows, 30.0, 486.0, 24.0)
 
 	var tw = create_tween()
 	tw.tween_interval(22.0)
