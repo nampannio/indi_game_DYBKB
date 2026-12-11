@@ -40,6 +40,20 @@ var walk_phase: float = 0.0
 var is_switching_item: bool = false
 var is_throwing: bool = false
 var switch_tween: Tween = null
+# Инерция рук (поворот камеры, разгон, приземление) и дыхание
+var _move_k := 0.0
+var _breath_k := 1.0
+var _breath_t := 0.0
+var _prev_basis := Basis()
+var _has_prev_basis := false
+var _sway := Vector2.ZERO
+var _sway_v := Vector2.ZERO
+var _strafe := 0.0
+var _land := 0.0
+var _land_v := 0.0
+var _was_on_floor := true
+var _last_vert_v := 0.0
+var _click_tilt := 0.0   # щелчок кнопкой фонарика, градусы
 
 func _ready() -> void:
 	_build_left_hand_flashlight()
@@ -66,28 +80,79 @@ func _init_initial_item() -> void:
 
 func _process(delta: float) -> void:
 	bob_time += delta
+	var dt := minf(delta, 0.05)
 
-	# Дыхание (плавное микродвижение)
-	var breath_y = sin(bob_time * 1.6) * 0.0025
-	var breath_x = cos(bob_time * 0.8) * 0.0018
-
-	# Покачивание при ходьбе
-	var is_moving = false
-	var speed = 0.0
+	# ── Состояние игрока ──
+	var speed := 0.0
+	var on_floor := true
+	var sprint := false
+	var crouch := false
+	var tired := false
+	var side_v := 0.0
+	var vert_v := 0.0
+	var step_phase := walk_phase
 	if player_ref and is_instance_valid(player_ref):
-		var vel = player_ref.velocity
-		vel.y = 0.0
-		speed = vel.length()
-		is_moving = speed > 0.4 and player_ref.is_on_floor()
+		var vel: Vector3 = player_ref.velocity
+		vert_v = vel.y
+		var flat := Vector3(vel.x, 0.0, vel.z)
+		speed = flat.length()
+		on_floor = player_ref.is_on_floor()
+		sprint = player_ref.get("is_sprinting") == true
+		crouch = player_ref.get("is_crouching") == true
+		tired = player_ref.get("is_exhausted") == true
+		if camera_ref:
+			side_v = flat.dot(camera_ref.global_transform.basis.x)
+		# Шаг рук идёт в такт с покачиванием камеры, чуть отставая (рука догоняет тело)
+		var cam_bob = player_ref.get("bob_t")
+		if cam_bob != null:
+			step_phase = float(cam_bob) - 0.55
 
-	var walk_x = 0.0
-	var walk_y = 0.0
-	if is_moving:
-		walk_phase += delta * speed * 2.6
-		walk_x = sin(walk_phase) * 0.008
-		walk_y = abs(cos(walk_phase)) * 0.006
-	else:
-		walk_phase = lerp(walk_phase, 0.0, delta * 4.0)
+	# ── Ходьба: амплитуда нарастает и гаснет плавно, а не включается рывком ──
+	var move_target := 0.0
+	if on_floor and speed > 0.3:
+		move_target = clampf(speed / 4.2, 0.0, 1.0) * (1.55 if sprint else (0.6 if crouch else 1.0))
+	_move_k = lerpf(_move_k, move_target, 1.0 - exp(-dt * 7.0))
+	walk_phase = step_phase
+	# Восьмёрка: в сторону раз за два шага, вниз на каждом шаге
+	var walk_x := sin(walk_phase) * 0.011 * _move_k
+	var walk_y := (1.0 - absf(cos(walk_phase))) * 0.010 * _move_k
+	var walk_roll := sin(walk_phase) * 0.045 * _move_k
+
+	# ── Дыхание: после бега и в страхе — глубже и чаще ──
+	var breath_target := 2.6 if tired else (1.6 if sprint else 1.0)
+	_breath_k = lerpf(_breath_k, breath_target, 1.0 - exp(-dt * (2.5 if breath_target > _breath_k else 0.6)))
+	_breath_t += dt * (1.5 + (_breath_k - 1.0) * 1.1)
+	var breath_y := sin(_breath_t) * 0.0028 * _breath_k
+	var breath_x := cos(_breath_t * 0.5) * 0.0018
+	var breath_pitch := sin(_breath_t - 0.6) * 0.010 * _breath_k
+
+	# ── Инерция при повороте камеры: руки отстают и пружинят назад ──
+	var look_target := Vector2.ZERO
+	if camera_ref and is_instance_valid(camera_ref):
+		var b := camera_ref.global_transform.basis.orthonormalized()
+		if _has_prev_basis and dt > 0.0:
+			var d := (_prev_basis.inverse() * b).get_euler()
+			look_target = Vector2(clampf(-d.y / dt * 0.016, -0.11, 0.11), clampf(-d.x / dt * 0.012, -0.08, 0.08))
+		_prev_basis = b
+		_has_prev_basis = true
+	_sway_v += (look_target - _sway) * 160.0 * dt - _sway_v * 15.0 * dt
+	_sway += _sway_v * dt
+
+	# ── Стрейф: руки чуть уходят против движения и кренятся ──
+	_strafe = lerpf(_strafe, clampf(-side_v / 4.2, -1.0, 1.0), 1.0 - exp(-dt * 6.0))
+
+	# ── Прыжок и приземление: руки подлетают и проседают с пружиной ──
+	var land_target := clampf(-vert_v * 0.006, -0.03, 0.03) if not on_floor else 0.0
+	if on_floor and not _was_on_floor and _last_vert_v < -2.0:
+		_land_v -= clampf(-_last_vert_v * 0.05, 0.0, 0.45)
+	_was_on_floor = on_floor
+	_last_vert_v = vert_v
+	_land_v += (land_target - _land) * 220.0 * dt - _land_v * 18.0 * dt
+	_land += _land_v * dt
+
+	# Весь набор рук двигается вместе: и фонарик, и предмет, и бросок
+	position = Vector3(_sway.x * 0.22 + _strafe * 0.012, _sway.y * 0.18 + _land, 0.0)
+	rotation = Vector3(_sway.y * 0.55 + breath_pitch * 0.3, _sway.x * 0.6, _sway.x * 0.35 + _strafe * 0.05)
 
 	# Убранный фонарик: рука уходит вниз-влево и наклоняется, как будто его кладут в карман
 	if left_lower_root:
@@ -96,18 +161,20 @@ func _process(delta: float) -> void:
 		left_lower_root.rotation = Vector3(-0.9 * k, 0.0, 0.35 * k)
 		left_lower_root.visible = k < 0.98
 
-	# Применяем покачивание к левой руке (фонарик)
+	# Левая рука (фонарик): шаг чуть раньше правой, свет немного «гуляет»
 	if left_arm_root:
-		left_arm_root.position.x = left_base_pos.x + breath_x + walk_x * 0.5
-		left_arm_root.position.y = left_base_pos.y + breath_y - walk_y * 0.7
-		left_arm_root.rotation.z = walk_x * 0.35
+		left_arm_root.position.x = left_base_pos.x + breath_x + walk_x * 0.6
+		left_arm_root.position.y = left_base_pos.y + breath_y - walk_y * 0.8
+		left_arm_root.rotation.z = walk_roll * 0.6
+		left_arm_root.rotation.x = breath_pitch + walk_y * 0.9 + deg_to_rad(_click_tilt)
 
-	# Применяем покачивание к правой руке (если она активна и не в анимации броска/смены)
+	# Правая рука (если она активна и не в анимации броска/смены): в противофазе с левой
 	if right_arm_root and not is_switching_item and not is_throwing:
 		if current_held_item_id != "" and current_held_item_id != "empty":
 			right_arm_root.position.x = right_base_pos.x - breath_x - walk_x * 0.5
-			right_arm_root.position.y = right_base_pos.y + breath_y - walk_y * 0.7
-			right_arm_root.rotation.z = -walk_x * 0.35
+			right_arm_root.position.y = right_base_pos.y + breath_y * 1.2 - walk_y * 0.7
+			right_arm_root.rotation.z = -walk_roll * 0.5
+			right_arm_root.rotation.x = breath_pitch * 0.8 + walk_y * 0.7
 
 # ══════════════════════════════════════════════════════════════════════════════
 #  Генератор анатомической кисти и рукава
@@ -462,8 +529,9 @@ func set_flashlight_state(is_on: bool, energy_ratio: float = 1.0) -> void:
 	_light_was_on = is_on
 	if left_arm_root and is_inside_tree() and _left_lower < 0.05:
 		var tw = create_tween()
-		tw.tween_property(left_arm_root, "rotation_degrees:x", -5.0, 0.05).set_trans(Tween.TRANS_QUAD)
-		tw.tween_property(left_arm_root, "rotation_degrees:x", 0.0, 0.09).set_trans(Tween.TRANS_QUAD)
+		# Наклон кисти идёт через _click_tilt: наклон от дыхания и шага пишется в rotation.x каждый кадр
+		tw.tween_property(self, "_click_tilt", -5.0, 0.05).set_trans(Tween.TRANS_QUAD)
+		tw.tween_property(self, "_click_tilt", 0.0, 0.09).set_trans(Tween.TRANS_QUAD)
 
 # ══════════════════════════════════════════════════════════════════════════════
 #  Правая рука — Выбранный предмет

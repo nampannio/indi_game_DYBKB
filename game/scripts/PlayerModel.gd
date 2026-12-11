@@ -51,6 +51,15 @@ var _t := 0.0
 var _phase := 0.0
 var _look_pitch := 0.0
 var _spring := {"ls": 0.0, "lsv": 0.0, "rs": 0.0, "rsv": 0.0, "le": 0.0, "lev": 0.0, "re": 0.0, "rev": 0.0}
+# Живой простой: перенос веса с ноги на ногу и взгляд по сторонам
+var _shift := 0.0
+var _shift_to := 0.0
+var _next_shift := 3.0
+var _glance := Vector2.ZERO
+var _glance_to := Vector2.ZERO
+var _next_glance := 2.5
+var _move_w := 0.0
+var glance_enabled := true   # тело игрока и его отражение не оглядываются сами
 
 
 func _init() -> void:
@@ -105,6 +114,9 @@ func set_look_pitch(pitch_rad: float) -> void:
 
 
 func update_motion(delta: float, mode: String, move_speed: float) -> void:
+	# Модель снова управляется походкой: застывшая поза кат-сцены больше не накладывается
+	if has_meta("cast_pose"):
+		remove_meta("cast_pose")
 	var tg: Dictionary = GAITS[mode if GAITS.has(mode) else "idle"]
 	_t += delta
 	var k := minf(1.0, delta * 5.0)
@@ -138,22 +150,42 @@ func _apply(delta: float, k: float) -> void:
 	var elbow: float = _p.elbow
 	var s := sin(_phase)
 	var c := cos(_phase)
-	var br := sin(_t * 1.5)
+	# Дыхание: вдох быстрее выдоха; после бега чаще и глубже
+	_move_w = lerpf(_move_w, clampf(k, 0.0, 1.0), minf(1.0, dt * 4.0))
+	var idle_w := 1.0 - _move_w
+	var br := sin(_t * 1.6) + 0.22 * sin(_t * 3.2 - 0.6)
 
-	var pitch: float = float(_p.pitch) + lean + br * 0.008 + absf(s) * 0.012 * k
-	var lth := -s * amp - lean * 0.45 - knee * 0.46
-	var rth := s * amp - lean * 0.45 - knee * 0.46
-	var lkn := knee + amp * 1.34 * pow(maxf(0.0, c), 1.3)
-	var rkn := knee + amp * 1.34 * pow(maxf(0.0, -c), 1.3)
+	# Простой: раз в несколько секунд переносит вес на другую ногу, иногда смотрит в сторону
+	_next_shift -= dt
+	if _next_shift <= 0.0:
+		_next_shift = randf_range(4.5, 9.0)
+		_shift_to = (-1.0 if _shift_to > 0.0 else 1.0) * randf_range(0.6, 1.0) if randf() < 0.8 else 0.0
+	_shift = lerpf(_shift, _shift_to, minf(1.0, dt * 1.1))
+	_next_glance -= dt
+	if _next_glance <= 0.0:
+		_next_glance = randf_range(2.0, 6.0)
+		_glance_to = Vector2(randf_range(-0.06, 0.05), randf_range(-0.22, 0.22)) if glance_enabled and randf() < 0.65 else Vector2.ZERO
+	_glance = _glance.lerp(_glance_to, minf(1.0, dt * 3.0))
+	var w := _shift * idle_w          # < 0: вес на левой ноге, > 0: на правой
+	var gl := _glance * idle_w
+
+	var pitch: float = float(_p.pitch) + lean + br * 0.012 * (0.4 + idle_w) + absf(s) * 0.012 * k
+	var lth := -s * amp - lean * 0.45 - knee * 0.46 - maxf(0.0, w) * 0.05
+	var rth := s * amp - lean * 0.45 - knee * 0.46 - maxf(0.0, -w) * 0.05
+	# Свободная нога чуть согнута в колене, опорная прямая
+	var lkn := knee + amp * 1.34 * pow(maxf(0.0, c), 1.3) + maxf(0.0, w) * 0.13
+	var rkn := knee + amp * 1.34 * pow(maxf(0.0, -c), 1.3) + maxf(0.0, -w) * 0.13
 	var drop_l := THIGH * cos(lth) + SHIN * cos(lth + lkn)
 	var drop_r := THIGH * cos(rth) + SHIN * cos(rth + rkn)
-	skeleton.set_bone_pose_position(_b["hips"], Vector3(s * 0.024 * k, maxf(drop_l, drop_r) + 0.13, 0.0))
-	_rot("hips", 0.0, s * 0.11 * k, -s * 0.04 * k)
+	# При шаге таз опускается на ударе пяткой и чуть кренится к опорной ноге
+	var strike := pow(absf(c), 6.0) * amp * 0.03
+	skeleton.set_bone_pose_position(_b["hips"], Vector3(s * 0.024 * k + w * 0.022, maxf(drop_l, drop_r) + 0.13 - strike + br * 0.002 * idle_w, 0.0))
+	_rot("hips", -c * 0.03 * k, s * 0.11 * k, -s * 0.04 * k + w * 0.03)
 
 	var twist := -s * 0.14 * k
-	var roll := s * 0.024 * k
+	var roll := s * 0.024 * k - w * 0.035
 	_rot("spineA", pitch * 0.55, twist * 0.5, roll * 0.5)
-	_rot("chest", pitch * 0.45, twist * 0.5, roll * 0.5)
+	_rot("chest", pitch * 0.45 - br * 0.018 * idle_w, twist * 0.5, roll * 0.5)
 
 	_rot("thL", lth, 0.0, -0.025)
 	_rot("thR", rth, 0.0, 0.025)
@@ -163,8 +195,8 @@ func _apply(delta: float, k: float) -> void:
 	_rot("anR", -(rth + rkn) + maxf(0.0, -c) * amp * 0.25)
 
 	# Голова смотрит туда же, куда смотрит игрок
-	_rot("neck", -pitch * 0.72 + br * 0.006 - _look_pitch * 0.35, 0.0, sin(_t * 0.53) * 0.012)
-	_rot("head", -0.02 - _look_pitch * 0.55, -twist * 0.8, sin(_t * 0.7) * 0.014)
+	_rot("neck", -pitch * 0.72 + br * 0.008 - _look_pitch * 0.35 + gl.x * 0.4, gl.y * 0.35, sin(_t * 0.53) * 0.012)
+	_rot("head", -0.02 - _look_pitch * 0.55 + gl.x * 0.6, -twist * 0.8 + gl.y * 0.65, sin(_t * 0.7) * 0.014 + w * 0.02)
 
 	var fast := float(_p.rate) > 11.0
 	var stiff := 90.0 if fast else 45.0
@@ -173,8 +205,10 @@ func _apply(delta: float, k: float) -> void:
 	var r_t := -s * swing * 0.68 + 0.03 + sin(_t * 1.25 + 1.0) * 0.012
 	var l_e := -(elbow + swing * 0.4 * (0.5 + 0.5 * s))
 	var r_e := -(elbow + swing * 0.4 * (0.5 - 0.5 * s))
-	_rot("shL", _spring_to("ls", l_t, dt, stiff, damp), 0.0, -float(_p.out))
-	_rot("shR", _spring_to("rs", r_t, dt, stiff, damp), 0.0, float(_p.out))
+	# Плечи поднимаются на вдохе
+	var lift := br * 0.02 * idle_w
+	_rot("shL", _spring_to("ls", l_t, dt, stiff, damp), 0.0, -float(_p.out) - lift)
+	_rot("shR", _spring_to("rs", r_t, dt, stiff, damp), 0.0, float(_p.out) + lift)
 	_rot("elL", _spring_to("le", l_e, dt, stiff * 0.8, damp))
 	_rot("elR", _spring_to("re", r_e, dt, stiff * 0.8, damp))
 	_rot("wrL", -0.08, -0.2)

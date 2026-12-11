@@ -127,6 +127,7 @@ func _setup_world() -> void:
 
 	mirror_model = PlayerModel.new()
 	mirror_model.name = "MirrorModel"
+	mirror_model.glance_enabled = false   # отражение повторяет игрока, само не оглядывается
 	mirror_model.scale = Vector3.ONE * (1.62 / PlayerModel.EYE_Y)
 	mirror_model.set_first_person(false)
 	mirror_model.set_shadows(false)

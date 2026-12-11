@@ -63,6 +63,10 @@ var _eye_level := 1.0
 var _eye_scale := 1.0
 var _blink := 0.0
 var _next_blink := 4.0
+# Живой простой: тяжёлое дыхание и перенос веса
+var _shift := 0.0
+var _shift_to := 0.0
+var _next_shift := 3.0
 
 
 func _init() -> void:
@@ -131,6 +135,8 @@ func _init() -> void:
 #  Публичное API
 # ══════════════════════════════════════════════
 func update_motion(delta: float, gait: String, move_speed: float, rage: float = 0.0) -> void:
+	if has_meta("cast_pose"):
+		remove_meta("cast_pose")
 	_gait = gait if GAITS.has(gait) else "idle"
 	_t += delta
 	_stoop = lerpf(_stoop, _stoop_target, minf(1.0, delta * 7.0))
@@ -211,6 +217,8 @@ func get_face_center() -> Vector3:
 
 # Поза скримера: u — секунды от начала, close — вывихнутая челюсть и глаза нараспашку
 func apply_scare_pose(u: float) -> float:
+	if has_meta("cast_pose"):
+		remove_meta("cast_pose")
 	_t += get_process_delta_time()
 	var q := int(u * 20.0)
 	var n := func(k: int) -> float:
@@ -295,17 +303,26 @@ func _loco_pose(delta: float) -> Dictionary:
 	var k := minf(1.0, _rate / 2.6)
 	var s := sin(phase)
 	var c := cos(phase)
-	var br := sin(_t * 1.45)
+	# Тяжёлое дыхание: вдох рывком, долгий выдох; на месте заметнее, чем на ходу
+	var br := sin(_t * 1.45) + 0.3 * sin(_t * 2.9 - 0.8)
+	var idle_w := 1.0 - k
+	var dt_s := minf(delta, 0.05)
+	_next_shift -= dt_s
+	if _next_shift <= 0.0:
+		_next_shift = randf_range(3.5, 8.0)
+		_shift_to = (-1.0 if _shift_to > 0.0 else 1.0) * randf_range(0.5, 1.0)
+	_shift = lerpf(_shift, _shift_to, minf(1.0, dt_s * 1.6))
+	var w := _shift * idle_w
 
-	pz.lth = -s * amp * (1.0 - limp * 0.5) - lean * 0.5 - knee * 0.45
-	pz.rth = s * amp * (1.0 + limp * 0.3) - lean * 0.5 - knee * 0.45
-	pz.lkn = knee + amp * 1.35 * pow(maxf(0.0, c), 1.3)
-	pz.rkn = knee + amp * 1.35 * pow(maxf(0.0, -c), 1.3)
+	pz.lth = -s * amp * (1.0 - limp * 0.5) - lean * 0.5 - knee * 0.45 - maxf(0.0, w) * 0.06
+	pz.rth = s * amp * (1.0 + limp * 0.3) - lean * 0.5 - knee * 0.45 - maxf(0.0, -w) * 0.06
+	pz.lkn = knee + amp * 1.35 * pow(maxf(0.0, c), 1.3) + maxf(0.0, w) * 0.16
+	pz.rkn = knee + amp * 1.35 * pow(maxf(0.0, -c), 1.3) + maxf(0.0, -w) * 0.16
 	pz.l_lift = maxf(0.0, c) * amp * 0.25
 	pz.r_lift = maxf(0.0, -c) * amp * 0.25
-	pz.pitch = hunch + lean + br * 0.012 + limp * absf(s) * 0.04
+	pz.pitch = hunch + lean + br * (0.012 + 0.03 * idle_w) + limp * absf(s) * 0.04
 	pz.twist = -s * 0.2 * k
-	pz.roll = s * 0.045 * k + sin(_t * 0.37) * 0.012
+	pz.roll = s * 0.045 * k + sin(_t * 0.37) * 0.012 - w * 0.04
 	pz.neck = -(hunch + lean) * 0.85 + 0.08
 	pz.hx = (0.12 if _gait == "stalk" else 0.02) - lean * 0.1
 	pz.hy = sin(_t * 0.45) * 0.2 + _snap + _look_yaw - float(pz.twist) * 0.75
@@ -321,14 +338,15 @@ func _loco_pose(delta: float) -> Dictionary:
 	elif _gait == "recover":
 		pz.hy = _look_yaw
 		pz.hx = float(pz.hx) + 0.1
-	pz.jaw = _p["jaw"]
-	pz.curl_l = _p["curl"]
-	pz.curl_r = float(_p["curl"]) + 0.08
+	pz.jaw = float(_p["jaw"]) + maxf(0.0, br) * 0.05 * idle_w
+	# Пальцы медленно сжимаются и разжимаются, каждая рука в своём ритме
+	pz.curl_l = float(_p["curl"]) + sin(_t * 0.83) * 0.08 * idle_w
+	pz.curl_r = float(_p["curl"]) + 0.08 + sin(_t * 0.71 + 2.0) * 0.08 * idle_w
 	pz.lsz = float(_p["out"]) + 0.02
 	pz.rsz = float(_p["out"]) + 0.03
-	pz.sway_x = s * 0.03 * k
+	pz.sway_x = s * 0.03 * k + w * 0.025
 	pz.hip_yaw = s * 0.15 * k
-	pz.hip_roll = -s * 0.05 * k
+	pz.hip_roll = -s * 0.05 * k + w * 0.035
 
 	# Руки болтаются по инерции: у каждой пружина с запаздыванием
 	var swing: float = _p["swing"]
@@ -339,7 +357,8 @@ func _loco_pose(delta: float) -> Dictionary:
 	var dt := minf(delta, 0.05)
 	for i in 2:
 		var ps := s if i == 0 else -s
-		var t_sh := ps * swing * 0.68 - raise * 0.95 + 0.04 + sin(_t * 1.3 + i) * 0.018
+		# На вдохе плечи и руки чуть поднимаются
+		var t_sh := ps * swing * 0.68 - raise * 0.95 + 0.04 + sin(_t * 1.3 + i) * 0.018 - br * 0.02 * idle_w
 		var t_el := -(0.18 + swing * 0.6 * (0.5 + 0.5 * ps) + raise * 0.75)
 		_arm_sv[i] += (t_sh - _arm_s[i]) * stf * dt - _arm_sv[i] * dmp * dt
 		_arm_s[i] += _arm_sv[i] * dt

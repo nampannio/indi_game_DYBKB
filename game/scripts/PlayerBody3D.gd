@@ -57,6 +57,7 @@ func _build_legacy_sprites() -> void:
 
 func _build_model() -> void:
 	model = PlayerModel.new()
+	model.glance_enabled = false   # голова тела игрока следует только за камерой
 	model.name = "PlayerModel"
 	# Модель лицом вдоль +Z, игрок смотрит вдоль -Z. Масштаб ставит её глаза на высоту камеры
 	model.rotation.y = PI

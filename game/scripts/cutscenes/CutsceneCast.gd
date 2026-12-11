@@ -79,7 +79,24 @@ static func set_param(m: Node, key: String, value: Variant) -> void:
 # ════════════════════════════════════════════════════════════
 #  Позы
 # ════════════════════════════════════════════════════════════
+# Поза держится «живой»: модель запоминает её, а узел CastLife каждый кадр накладывает
+# её заново с дыханием, переносом веса и движениями головы. Без этого люди в кат-сценах
+# стояли как статуи. Выключить на модели: m.set_meta("cast_life", 0.0).
+# update_motion модели (ходьба) снимает запомненную позу сам.
 static func pose(m: PlayerModel, p: Dictionary) -> void:
+	m.set_meta("cast_pose", p)
+	_ensure_life(m)
+	apply_pose_raw(m, p)
+
+
+static func _ensure_life(m: Node3D) -> void:
+	if m.get_node_or_null("CastLife") == null:
+		var life := Life.new()
+		life.name = "CastLife"
+		m.add_child(life)
+
+
+static func apply_pose_raw(m: PlayerModel, p: Dictionary) -> void:
 	var sk := m.skeleton
 	for b in BONES:
 		var i := sk.find_bone(b)
@@ -455,6 +472,8 @@ static func skinwalker() -> SkinwalkerModel:
 static func sw_pose(sw: SkinwalkerModel, extra: Dictionary) -> void:
 	var q: Dictionary = sw._idle_pose()
 	q.merge(extra, true)
+	sw.set_meta("cast_pose", q)
+	_ensure_life(sw)
 	sw._apply_pose(q)
 
 
@@ -569,3 +588,94 @@ class Hand extends Node3D:
 
 static func hand(left: bool) -> Hand:
 	return Hand.new(left)
+
+
+# ════════════════════════════════════════════════════════════
+#  «Жизнь» поверх застывшей позы
+# ════════════════════════════════════════════════════════════
+class Life extends Node:
+	var t := 0.0
+	var _seed := 0.0
+	var breath := 0.0
+	var breath_rate := 1.7          # ~16 вдохов в минуту
+	var glance := Vector2.ZERO      # куда сейчас повёрнута голова
+	var glance_to := Vector2.ZERO
+	var next_glance := 2.0
+	var shift := 0.0                # перенос веса с ноги на ногу
+	var shift_to := 0.0
+	var next_shift := 4.0
+
+	func _ready() -> void:
+		# Обрабатывается после кат-сцены, чтобы её поза этого кадра уже была записана
+		process_priority = 100
+		_seed = float(get_parent().get_instance_id() % 997) * 0.37
+		t = _seed
+		next_glance = 1.0 + fmod(_seed, 3.0)
+
+	# Плавный «шум» из несоизмеримых синусов: не повторяется и не дёргается
+	func _n(k: float, f: float) -> float:
+		return sin(t * f + _seed * k) * 0.62 + sin(t * f * 2.13 + _seed * k * 1.7 + 1.3) * 0.38
+
+	func _process(delta: float) -> void:
+		var m := get_parent()
+		if not m.has_meta("cast_pose"):
+			return
+		var amt: float = m.get_meta("cast_life", 1.0)
+		if amt <= 0.0:
+			return
+		var dt := minf(delta, 0.05)
+		t += dt
+		# Дыхание: вдох быстрее выдоха, в конце выдоха короткая пауза
+		breath += dt * breath_rate
+		var b := sin(breath) + 0.22 * sin(breath * 2.0 - 0.6)
+		# Иногда переводит взгляд, задерживается, возвращается
+		next_glance -= dt
+		if next_glance <= 0.0:
+			next_glance = randf_range(1.8, 5.5)
+			glance_to = Vector2(randf_range(-0.07, 0.05), randf_range(-0.16, 0.16)) if randf() < 0.7 else Vector2.ZERO
+		glance = glance.lerp(glance_to, 1.0 - exp(-dt * 3.2))
+		next_shift -= dt
+		if next_shift <= 0.0:
+			next_shift = randf_range(4.0, 9.0)
+			shift_to = randf_range(-1.0, 1.0)
+		shift = lerpf(shift, shift_to, 1.0 - exp(-dt * 0.9))
+		if m is SkinwalkerModel:
+			_creature(m as SkinwalkerModel, b * amt, dt, amt)
+		elif m is PlayerModel:
+			_person(m as PlayerModel, b * amt, amt)
+
+	func _person(m: PlayerModel, b: float, amt: float) -> void:
+		var p: Dictionary = (m.get_meta("cast_pose") as Dictionary).duplicate()
+		var add := func(bone: String, v: Vector3) -> void:
+			p[bone] = (p.get(bone, Vector3.ZERO) as Vector3) + v * amt
+		add.call("spineA", Vector3(-0.012 * b, shift * 0.012, _n(1.0, 0.23) * 0.012 + shift * 0.01))
+		add.call("chest", Vector3(-0.03 * b, _n(2.0, 0.31) * 0.018, 0.0))
+		add.call("neck", Vector3(0.022 * b + _n(3.0, 0.27) * 0.015 + glance.x * 0.4, glance.y * 0.35, 0.0))
+		add.call("head", Vector3(_n(4.0, 0.41) * 0.022 + glance.x * 0.6, _n(5.0, 0.33) * 0.03 + glance.y * 0.65, _n(6.0, 0.29) * 0.02 - shift * 0.015))
+		add.call("shL", Vector3(_n(7.0, 0.37) * 0.018, 0.0, -0.022 * b))
+		add.call("shR", Vector3(_n(8.0, 0.35) * 0.018, 0.0, 0.022 * b))
+		add.call("elL", Vector3(_n(9.0, 0.43) * 0.025, 0.0, 0.0))
+		add.call("elR", Vector3(_n(10.0, 0.39) * 0.025, 0.0, 0.0))
+		add.call("wrL", Vector3(_n(11.0, 0.5) * 0.04, 0.0, 0.0))
+		add.call("wrR", Vector3(_n(12.0, 0.47) * 0.04, 0.0, 0.0))
+		# Перенос веса: таз чуть уходит в сторону опорной ноги и опускается при выдохе
+		p["hips_pos"] = (p.get("hips_pos", Vector3.ZERO) as Vector3) + Vector3(shift * 0.012 + _n(13.0, 0.19) * 0.004, b * 0.003, 0.0) * amt
+		CutsceneCast.apply_pose_raw(m, p)
+
+	func _creature(sw: SkinwalkerModel, b: float, dt: float, amt: float) -> void:
+		var q: Dictionary = (sw.get_meta("cast_pose") as Dictionary).duplicate()
+		# Тяжёлое, рваное дыхание: грудь ходит заметно, челюсть приоткрывается на вдохе
+		q.pitch = float(q.pitch) + b * 0.035
+		q.neck = float(q.neck) - b * 0.018
+		q.jaw = float(q.jaw) + maxf(0.0, b) * 0.07 * amt
+		q.hx = float(q.hx) + glance.x * 0.5 + _n(4.0, 0.9) * 0.015
+		q.hy = float(q.hy) + glance.y * 0.6
+		# Мелкая дрожь головы и пальцев: не человек, держится неестественно
+		q.hz = float(q.hz) + _n(6.0, 0.6) * 0.03 + sin(t * 23.0) * 0.004 * amt
+		q.lsx = float(q.lsx) + _n(7.0, 0.5) * 0.02 * amt
+		q.rsx = float(q.rsx) + _n(8.0, 0.45) * 0.02 * amt
+		q.finger_tw = float(q.get("finger_tw", 0.0)) + maxf(0.0, sin(t * 5.7 + _seed)) * 0.12 * amt
+		q.sway_x = float(q.sway_x) + shift * 0.01 * amt
+		sw._t += dt
+		sw._apply_pose(q)
+		sw._update_eyes(dt)
