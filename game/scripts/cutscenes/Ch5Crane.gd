@@ -95,7 +95,7 @@ func build() -> void:
 func tick(delta: float) -> void:
 	_sw_t += delta
 	if skin_mat:
-		skin_mat.set_shader_parameter("slide", slide)
+		CutsceneCast.sw_slide(sw, slide)
 		skin_mat.set_shader_parameter("wet", wet)
 	match _sw_mode:
 		"burst":
@@ -208,8 +208,7 @@ func run() -> void:
 	shot(STAND + Vector3(-0.15, -0.15, 0.25), KNEEL_AT + Vector3(0, 1.4, 0), 52.0)
 	handheld = 0.3
 	_sw_mode = ""
-	for h in sw.halos:
-		h.visible = false
+	sw.set_eye_glow(0.0)
 	var kneel_t := 0.0
 	while kneel_t < 0.5 and not skipping:
 		kneel_t += get_process_delta_time()

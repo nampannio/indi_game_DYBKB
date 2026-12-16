@@ -10,6 +10,7 @@ extends RefCounted
 
 const PERSON_SHADER := preload("res://shaders/cutscene_person.gdshader")
 const SKIN_SHADER := preload("res://shaders/cutscene_skin.gdshader")
+const SKIN_PARTS_SHADER := preload("res://shaders/cutscene_skin_parts.gdshader")
 const TEX := "res://assets/textures/player_character/baked/player_%s.png"
 const BONES := ["hips", "spineA", "chest", "neck", "head", "shL", "elL", "wrL", "handL", "shR", "elR", "wrR", "handR", "thL", "knL", "anL", "thR", "knR", "anR"]
 # Голова относительно кости head: глаза
@@ -488,7 +489,26 @@ static func sw_slide_material(sw: SkinwalkerModel) -> ShaderMaterial:
 		var s_src := sw.mesh_instance.mesh.surface_get_material(i)
 		if s_src == src:
 			sw.mesh_instance.set_surface_override_material(i, sm)
+			continue
+		# Зубы, когти, пасть и глаза: без этого они висели в воздухе, когда шкура уже сползла
+		var part := ShaderMaterial.new()
+		part.shader = SKIN_PARTS_SHADER
+		var m := s_src as StandardMaterial3D
+		if m:
+			part.set_shader_parameter("rough", m.roughness)
+			if m.emission_enabled:
+				part.set_shader_parameter("glow", m.emission)
+				part.set_shader_parameter("glow_power", m.emission_energy_multiplier)
+		sw.mesh_instance.set_surface_override_material(i, part)
 	return sm
+
+
+# Насколько шкура сползла (0…1): все части тела сразу
+static func sw_slide(sw: SkinwalkerModel, amount: float) -> void:
+	for i in sw.mesh_instance.mesh.get_surface_count():
+		var m := sw.mesh_instance.get_surface_override_material(i) as ShaderMaterial
+		if m:
+			m.set_shader_parameter("slide", amount)
 
 
 # ════════════════════════════════════════════════════════════

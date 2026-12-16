@@ -112,15 +112,16 @@ func tick(delta: float) -> void:
 	_place(_walk_s)
 	ethan.update_motion(delta, "walk", 0.72)
 	sam.update_motion(delta, "walk", 0.72)
-	# Сэм закинул руку Итану на плечи, Итан держит его за пояс
+	# Сэм закинул руку Итану на плечи, Итан держит его за пояс.
+	# Кости "L" в модели — это x < 0, со стороны Сэма; у Сэма ближняя к Итану рука — "R"
 	var se := ethan.skeleton
 	var ss := sam.skeleton
-	se.set_bone_pose_rotation(se.find_bone("shR"), Quaternion(Basis.from_euler(Vector3(-0.35, 0.0, 0.62), EULER_ORDER_XYZ)))
-	se.set_bone_pose_rotation(se.find_bone("elR"), Quaternion(Basis.from_euler(Vector3(-1.2, 0.0, 0.0), EULER_ORDER_XYZ)))
-	ss.set_bone_pose_rotation(ss.find_bone("shL"), Quaternion(Basis.from_euler(Vector3(-0.2, 0.0, -2.2), EULER_ORDER_XYZ)))
-	ss.set_bone_pose_rotation(ss.find_bone("elL"), Quaternion(Basis.from_euler(Vector3(-0.5, 0.0, 0.0), EULER_ORDER_XYZ)))
-	ss.set_bone_pose_rotation(ss.find_bone("spineA"), Quaternion(Basis.from_euler(Vector3(0.18, 0.0, 0.12), EULER_ORDER_XYZ)))
-	ss.set_bone_pose_rotation(ss.find_bone("head"), Quaternion(Basis.from_euler(Vector3(0.3, 0.0, 0.1), EULER_ORDER_XYZ)))
+	se.set_bone_pose_rotation(se.find_bone("shL"), Quaternion(Basis.from_euler(Vector3(0.35, 0.0, -0.62), EULER_ORDER_XYZ)))
+	se.set_bone_pose_rotation(se.find_bone("elL"), Quaternion(Basis.from_euler(Vector3(-0.5, 0.0, 0.0), EULER_ORDER_XYZ)))
+	ss.set_bone_pose_rotation(ss.find_bone("shR"), Quaternion(Basis.from_euler(Vector3(0.15, 0.0, 1.8), EULER_ORDER_XYZ)))
+	ss.set_bone_pose_rotation(ss.find_bone("elR"), Quaternion(Basis.from_euler(Vector3(-0.35, 0.0, -0.25), EULER_ORDER_XYZ)))
+	ss.set_bone_pose_rotation(ss.find_bone("spineA"), Quaternion(Basis.from_euler(Vector3(0.18, 0.0, -0.1), EULER_ORDER_XYZ)))
+	ss.set_bone_pose_rotation(ss.find_bone("head"), Quaternion(Basis.from_euler(Vector3(0.3, 0.0, -0.1), EULER_ORDER_XYZ)))
 
 
 func run() -> void:

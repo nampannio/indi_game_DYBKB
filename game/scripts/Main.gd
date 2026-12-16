@@ -1035,6 +1035,8 @@ func _spawn_player() -> void:
 		add_child(load("res://scripts/CraneHouseMap.gd").new())
 		# Глава 4: Сэм на стуле «Старший», ремни → кат-сцена Ch4Sam (Jan-ky)
 		add_child(load("res://scripts/cutscenes/CraneHouseSam.gd").new())
+		# Глава 5: очаг, голоса за стеной, выбор → Ch5Crane, рассвет и финал на заправке
+		add_child(load("res://scripts/cutscenes/CraneHouseHearth.gd").new())
 
 	if _is_gas_station():
 		# Финал: заправка днём, «Марта…», кат-сцены Finale (Jan-ky)

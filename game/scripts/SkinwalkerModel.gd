@@ -192,7 +192,7 @@ func _update_eyes(delta: float) -> void:
 		_blink = 0.11
 	_blink = maxf(0.0, _blink - delta)
 	for h in halos:
-		h.visible = _blink <= 0.0
+		h.visible = _blink <= 0.0 and _eye_level > 0.0
 		h.scale = Vector3.ONE * _eye_scale
 
 
