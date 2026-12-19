@@ -119,7 +119,14 @@ func _start() -> void:
 	ch.spots.bed.interact(player)
 	await wait(1.7)
 	check(ch.bed_moved, "Кровать отодвинута тихо")
-	player.global_position = ch._props.loose_plank.global_position + Vector3(0.0, 0.06, 0)
+	# Заходит на доски ногами со стороны двери, а не телепортом: кровать не должна мешать
+	player.global_position = Vector3(-68.2, 3.47, -220.8)
+	player.rotation.y = PI / 2.0
+	await wait(0.2)
+	Input.action_press("move_forward")
+	await wait(0.6)
+	Input.action_release("move_forward")
+	print("доски: игрок дошёл до ", player.global_position)
 	await wait(0.3)
 	check(ch.board_found and ch.spots.has("creaky"), "Наступил: доска скрипит")
 	ch.spots.creaky.interact(player)

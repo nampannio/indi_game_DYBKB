@@ -64,6 +64,8 @@ func _ready() -> void:
 		GameManager.active_map_path = map_json_path
 
 	GameManager.reset_state()
+	var save := preload("res://scripts/SaveGame.gd")
+	save.reach(save.chapter_of(map_json_path, GameManager.wake_in_basement))
 	# На «Шоссе» и во дворе остаются прежние текстуры
 	TextureHelper.upgrades_on = not _is_highway()
 	_setup_world()
@@ -99,7 +101,9 @@ func _ready() -> void:
 	NavigationServer3D.region_set_use_async_iterations(nav_region.get_rid(), navigation_async_region)
 	NavigationServer3D.map_set_use_async_iterations(nav_map, navigation_async_map)
 	var enemy: Variant = GameManager.enemy_ref
-	if is_instance_valid(enemy):
+	# Существом глав 2 и 3 управляет сама глава. Включить его здесь нельзя: пока оно спрятано
+	# наверху, оно невидимым вытаскивало бы Итана из шкафа
+	if is_instance_valid(enemy) and not enemy.has_meta("scripted"):
 		enemy.set_physics_process(true)
 	var lj: Variant = GameManager.lumberjack_ref
 	if is_instance_valid(lj):

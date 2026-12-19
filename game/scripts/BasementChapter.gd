@@ -123,6 +123,13 @@ func _begin() -> void:
 	_add_spots()
 	_add_props()
 	_start_missions()
+	# «Продолжить» с главы 3: подвал уже пройден
+	var save := preload("res://scripts/SaveGame.gd")
+	if save.skip_basement:
+		save.skip_basement = false
+		escaped = true
+		_finish_basement()
+		return
 	creature = BasementCreature.new()
 	creature.chapter = self
 	add_child(creature)

@@ -262,6 +262,7 @@ func _finish(args: Dictionary, secret: bool) -> void:
 	await Cutscene.overlay(self, FINALE, args)
 	_black.color.a = 1.0
 	ended.emit(secret)
+	preload("res://scripts/SaveGame.gd").clear()
 	GameManager.change_scene_fast(MENU)
 
 

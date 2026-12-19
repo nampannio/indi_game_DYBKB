@@ -1990,7 +1990,19 @@ func _get_interactable() -> Node:
 
 # Стулья стоят как мебель: подсказки «Поднять стул» больше нет ни на одной карте
 func _is_ignored_interactable(n: Node) -> bool:
-	return is_instance_valid(n) and str(n.get_meta("item_type", "")) == "prop_chair"
+	if not is_instance_valid(n):
+		return false
+	if str(n.get_meta("item_type", "")) == "prop_chair":
+		return true
+	# Вещь занята заданием главы (кровать отца): сама по себе она пока не берётся
+	var up := n
+	for _i in range(4):
+		if up == null:
+			break
+		if up.has_meta("busy_with_task"):
+			return true
+		up = up.get_parent()
+	return false
 
 func _find_nearby_facing_door(max_dist: float = 2.4) -> Node:
 	if not is_inside_tree():

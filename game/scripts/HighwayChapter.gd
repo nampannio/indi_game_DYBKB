@@ -95,6 +95,7 @@ func _ready() -> void:
 	_build_forest()
 	_build_grass()
 	_set_items_still()
+	_quiet_tv.call_deferred()
 	_open_front_door.call_deferred()
 	_setup_interior()
 	_setup_missions()
@@ -628,6 +629,14 @@ func _set_items_still() -> void:
 				n.rotation_degrees = Vector3(0.0, 35.0, 0.0)
 
 
+# Телевизор в комнате Сэма включался сам через 85 секунд и звал существо к себе каждые
+# 4 секунды: в главе 3 оно навсегда застревало наверху. Включить его игрок может и сам.
+func _quiet_tv() -> void:
+	for n in get_parent().find_children("*", "StaticBody3D", true, false):
+		if n is HorrorTV:
+			n.auto_turn_on_delay = 0.0
+
+
 func _invisible_wall(pos: Vector3, size: Vector3) -> void:
 	var body := StaticBody3D.new()
 	var col := CollisionShape3D.new()
@@ -1098,6 +1107,16 @@ func _run_basement_wake() -> void:
 	_player.global_position = BASEMENT_WAKE
 	_player.velocity = Vector3.ZERO
 	_player.rotation.y = atan2(BASEMENT_WAKE.x - BASEMENT_LOOK.x, BASEMENT_WAKE.z - BASEMENT_LOOK.z)
+	# «Продолжить» с главы 3: подвал уже позади, Итан сразу во дворе
+	if preload("res://scripts/SaveGame.gd").skip_basement:
+		_player.global_position = BasementExitHatch.END_POS
+		_player.rotation.y = atan2(BasementExitHatch.END_POS.x - BasementExitHatch.END_LOOK.x, BasementExitHatch.END_POS.z - BasementExitHatch.END_LOOK.z)
+		_update_interior(BasementExitHatch.END_POS)
+		_start_drone()
+		await get_tree().create_timer(0.6).timeout
+		_player.set("is_in_cutscene", false)
+		create_tween().tween_property(_black, "color:a", 0.0, 1.8)
+		return
 	_update_interior(BASEMENT_WAKE)
 	# Пробуждение — кат-сцена Jan-ky (Ch2Wake, ~12 с) поверх игры: Итан приходит в себя на полу,
 	# садится, сверху копыта, дверь наверху лестницы открывается. Последний кадр — лестница,
@@ -1107,11 +1126,15 @@ func _run_basement_wake() -> void:
 	_black.color.a = 0.0
 	_head.position.y = 1.62
 	_head.rotation = Vector3.ZERO
+	_start_drone()
+	_player.set("is_in_cutscene", false)
+
+
+func _start_drone() -> void:
 	var drone := _sound("res://assets/audio/intro/dread_drone.wav", -16.0)
 	if drone:
 		drone.finished.disconnect(drone.queue_free)
 		drone.finished.connect(drone.play)
-	_player.set("is_in_cutscene", false)
 
 
 func _process(delta: float) -> void:

@@ -30,7 +30,9 @@ const SNIFF_SECONDS := 2.2
 const ANSWER_WINDOW := 6.0
 const VISIT_EVERY := Vector2(75.0, 115.0)
 const WARNING_SECONDS := 6.5    # от первого стука до появления на площадке
-const NOISE_WARNING := 3.0      # на громкий звук спускается быстрее
+# На громкий звук спускается почти сразу, но так, чтобы от люка можно было добежать до
+# шкафа (около 11 м): за 3 секунды существо всегда успевало увидеть, куда игрок залез
+const NOISE_WARNING := 6.0
 const VISIT_SECONDS := 32.0
 const LEAVE_TIMEOUT := 14.0
 const CATCH_DISTANCE := 1.5
@@ -70,7 +72,9 @@ func begin(player: CharacterBody3D) -> void:
 	enemy = load(ENEMY_SCENE).instantiate()
 	enemy.name = "BasementSkinwalker"
 	chapter.get_parent().add_child(enemy)
+	enemy.set_meta("scripted", true)  # ИИ включает только глава, не Main
 	GameManager.enemy_ref = enemy
+	enemy.connect("dragged_out", _on_dragged_out, CONNECT_DEFERRED)
 	_park()
 	_build_prompt()
 	chapter.alerted.connect(_on_alert)
@@ -288,6 +292,12 @@ func _check_catch(delta: float) -> void:
 			_caught()
 	else:
 		_catch_hold = maxf(0.0, _catch_hold - delta)
+
+
+# Существо вытащило Итана из шкафа: это поимка, а не повод залезть обратно
+func _on_dragged_out() -> void:
+	if is_down() and not bool(chapter.get("_busy")):
+		_caught()
 
 
 func _caught() -> void:

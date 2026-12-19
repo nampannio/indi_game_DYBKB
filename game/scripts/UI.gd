@@ -1701,7 +1701,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			else:
 				if GameManager:
 					GameManager.reset_state()
-				get_tree().reload_current_scene()
+				_restart_chapter()
 			return
 		elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_7:
 			var cur_scene = get_tree().current_scene
@@ -1858,7 +1858,7 @@ func _show_death_screen() -> void:
 			clear_end_screens()
 			if GameManager:
 				GameManager.reset_state()
-			get_tree().reload_current_scene()
+			_restart_chapter()
 		)
 		vb.add_child(camp_rst)
 
@@ -1949,7 +1949,7 @@ func show_alpha_end_screen() -> void:
 		clear_end_screens()
 		if GameManager:
 			GameManager.reset_state()
-		get_tree().reload_current_scene()
+		_restart_chapter()
 	)
 	vb.add_child(rst_btn)
 
@@ -2287,7 +2287,7 @@ func _build_pause_menu() -> void:
 	_make_pause_button("НАЧАТЬ ЗАНОВО", 295.0, func():
 		get_tree().paused = false
 		GameManager.reset_state()
-		get_tree().reload_current_scene()
+		_restart_chapter()
 	)
 	_make_pause_button("В ГЛАВНОЕ МЕНЮ", 332.0, func():
 		get_tree().paused = false
@@ -2303,6 +2303,11 @@ func _build_pause_menu() -> void:
 	ctrl_title.add_theme_color_override("font_color", HUD_DIM)
 	pause_root.add_child(ctrl_title)
 	_add_controls_rows(pause_root, CONTROLS_LIST, 620.0, 298.0, 25.0)
+
+# Заново — с начала текущей главы: перезагрузка карты «Шоссе» всегда возвращала в главу 1
+func _restart_chapter() -> void:
+	if not preload("res://scripts/SaveGame.gd").restart():
+		get_tree().reload_current_scene()
 
 func _open_pause() -> void:
 	pause_root.visible = true

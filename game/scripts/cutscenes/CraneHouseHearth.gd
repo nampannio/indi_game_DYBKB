@@ -70,6 +70,10 @@ func start() -> void:
 	phase = Phase.LIGHT
 	_block_door()
 	_hearth = _spot("Разжечь огонь", _on_hearth, Vector3(-2.2, 0.75, 0.0), Vector3(0.3, 1.3, 1.3))
+	# Список задач главы 4 ещё гаснет на том же месте
+	await get_tree().create_timer(0.7, false).timeout
+	if phase == Phase.END:
+		return
 	_missions = MissionTracker.new()
 	_missions.setup([
 		{"text": "Разожги очаг", "done": func(): return phase >= Phase.VOICES},

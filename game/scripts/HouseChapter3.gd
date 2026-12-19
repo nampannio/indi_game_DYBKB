@@ -33,7 +33,9 @@ const NIGHT_MOVES := [
 	[1218, Vector3(0.0, 0.225, 0.0), Vector3(0, 180, -90)],        # стул Сэма опрокинут
 ]
 const WINDOW := Vector3(-62.0, 1.85, -231.4)
-const INSIDE_PANTRY := Vector3(-62.0, 0.2, -230.2)
+# Перед плитой и тумбой: раньше точка была внутри них, и игрок застревал намертво
+const INSIDE_PANTRY := Vector3(-62.0, 0.2, -229.5)
+const WINDOW_SAFE := 6.5         # ближе этого к окну существо — лезть нельзя
 const BOARD_PRY_COOLDOWN := 1.4
 const DRESSER_ID := 1215
 const BED_ID := 1212
@@ -68,6 +70,7 @@ var _crowbar: Node3D
 
 func _ready() -> void:
 	name = "HouseChapter3"
+	preload("res://scripts/SaveGame.gd").reach("ch3")
 	_build_ui()
 	_begin_house.call_deferred()
 
@@ -160,6 +163,9 @@ func _add_house_spots() -> void:
 	_outline("dresser", _objects.get(DRESSER_ID))
 	_spot("bed", _obj_pos(BED_ID) + Vector3(0, 0.55, 0), Vector3(1.7, 0.9, 2.3), "Отодвинуть кровать", _on_bed)
 	_outline("bed", _bed)
+	# Пока кровать надо двигать, E на ней не прячет Итана: иначе вместо тряпки он лез под неё
+	if _bed:
+		_bed.set_meta("busy_with_task", true)
 	if _props:
 		var lid: Node3D = _props.get("letters_lid")
 		_spot("letters", lid.global_position + Vector3(0, 0.05, 0), Vector3(0.6, 0.3, 0.45), "Открыть ящик с письмами", _on_letters)
@@ -236,8 +242,27 @@ func _on_board(index: int) -> void:
 		_spot("window", WINDOW, Vector3(1.6, 1.2, 0.5), "Залезть в окно", _on_window)
 
 
+# Поймали внизу уже второй раз: Итан замечает, как оно ходит
+func caught(to: Vector3 = WAKE_POS) -> void:
+	await super(to)
+	if inside and not in_father_room and creature and creature.catches in [2, 5]:
+		_say("Оно ходит по кругу. Пока оно на кухне, лестница свободна.", 4.5)
+
+
+# Доски шумят, и существо приходит как раз на кухню. Снаружи его не видно, поэтому
+# Итан не лезет ему в руки, а ждёт, пока оно отойдёт.
+func _creature_near_window() -> bool:
+	if creature == null or not is_instance_valid(creature.enemy) or not creature.enemy.visible:
+		return false
+	var at: Vector3 = creature.enemy.global_position
+	return absf(at.y - INSIDE_PANTRY.y) < 2.0 and Vector2(at.x - INSIDE_PANTRY.x, at.z - INSIDE_PANTRY.z).length() < WINDOW_SAFE
+
+
 func _on_window() -> void:
 	if _busy:
+		return
+	if _creature_near_window():
+		_say("Оно там, внутри. Подожду…", 2.0)
 		return
 	_busy = true
 	_drop_spot("window")
@@ -288,6 +313,8 @@ func _on_bed() -> void:
 		_props.move_bed(true)
 	await get_tree().create_timer(1.45, false).timeout
 	bed_moved = true
+	if _bed:
+		_bed.remove_meta("busy_with_task")
 	_busy = false
 	_say("Тихо… Теперь доски.", 2.0)
 

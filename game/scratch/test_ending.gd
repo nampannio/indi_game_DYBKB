@@ -76,6 +76,12 @@ func use(spot: Node, target: Vector3, from: Vector3, label: String) -> void:
 	spot.call("interact", player())
 
 
+# Без окна кадры не рисуются, а смена сцен ждёт нарисованного кадра
+func _process(_d: float) -> void:
+	if DisplayServer.get_name() == "headless":
+		RenderingServer.frame_post_draw.emit()
+
+
 func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("out="):

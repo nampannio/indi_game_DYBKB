@@ -41,6 +41,9 @@ const POINT_REACHED := 0.4
 const STUCK_WINDOW := 0.6
 const STUCK_MIN_MOVE := 0.25
 # Числовые ID состояний используют HUD и отладка
+# Вытащил игрока из укрытия. Где обычная смерть выключена (главы 2 и 3), поимку считает глава
+signal dragged_out
+
 enum State { PATROL, ROUTINE, ALERT, HUNT, SEARCH, INVESTIGATE_BASEMENT, RAGE, AMBUSH, INSPECT_HIDING, STAKEOUT_HIDING, LISTEN, LURK, DASH }
 var state: State = State.PATROL
 var state_timer := 0.0
@@ -655,6 +658,7 @@ func _do_inspect_hiding(delta: float) -> void:
 		brain.record_catch_at_hiding_spot(witnessed_hiding_spot)
 		if player.has_method("exit_hiding"):
 			player.call("exit_hiding")
+		dragged_out.emit()
 		if player.has_method("die") and not GameManager.is_godmode:
 			player.call("die", self)
 	witnessed_hiding_spot = null
@@ -691,6 +695,7 @@ func _do_stakeout_hiding(delta: float) -> void:
 			brain.record_catch_at_hiding_spot(spot)
 			if player.has_method("exit_hiding"):
 				player.call("exit_hiding")
+			dragged_out.emit()
 			if player.has_method("die") and not GameManager.is_godmode:
 				player.call("die", self)
 			_start_search(global_position, false)

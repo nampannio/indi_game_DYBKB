@@ -59,6 +59,12 @@ func player_free(seconds := 20.0) -> bool:
 	return false
 
 
+# Без окна кадры не рисуются, а смена сцен ждёт нарисованного кадра
+func _process(_d: float) -> void:
+	if DisplayServer.get_name() == "headless":
+		RenderingServer.frame_post_draw.emit()
+
+
 func _ready() -> void:
 	_start.call_deferred()
 

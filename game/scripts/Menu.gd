@@ -81,11 +81,10 @@ var setting_desc:             Label = null
 
 var elapsed_time:             float = 0.0
 
-const MENU_OPTIONS = [
-	"ИГРАТЬ",
-	"НАСТРОЙКИ",
-	"ВЫХОД"
-]
+const SaveGame = preload("res://scripts/SaveGame.gd")
+
+# Есть сохранение — первой строкой «Продолжить» с названием главы
+var menu_options: Array = []
 
 const SETTINGS_ROWS = [
 	{"id": "sound",  "title": "ЗВУК",             "desc": "Общая громкость игры."},
@@ -632,14 +631,20 @@ func _build_ui() -> void:
 	settings_screen.visible = false
 
 func _build_main_screen() -> void:
+	var chapter: String = SaveGame.saved()
+	menu_options = [["ИГРАТЬ", _new_game], ["НАСТРОЙКИ", _open_settings], ["ВЫХОД", _quit]]
+	if chapter != "":
+		menu_options[0][0] = "НОВАЯ ИГРА"
+		menu_options.push_front(["ПРОДОЛЖИТЬ: " + SaveGame.title(chapter), _continue_game.bind(chapter)])
+
 	main_screen = _make_screen()
 	item_labels.clear()
 	item_bars.clear()
 
-	for idx in range(MENU_OPTIONS.size()):
-		var parts = _make_row(main_screen, 428.0 + idx * 30.5, 240.0, 28.0)
+	for idx in range(menu_options.size()):
+		var parts = _make_row(main_screen, 428.0 + (idx - menu_options.size() + 3) * 30.5, 300.0, 28.0)
 		var row: Control = parts["row"]
-		var lbl = _make_label(MENU_OPTIONS[idx], 18, COLOR_DIM, 3)
+		var lbl = _make_label(menu_options[idx][0], 18, COLOR_DIM, 3)
 		lbl.position = Vector2(19.0, 2.0)
 		row.add_child(lbl)
 		item_labels.append(lbl)
@@ -729,12 +734,12 @@ func _play_hover() -> void:
 func _update_selection(new_index: int, play_sound: bool = true) -> void:
 	if is_modal_open:
 		return
-	selected_index = clampi(new_index, 0, MENU_OPTIONS.size() - 1)
+	selected_index = clampi(new_index, 0, menu_options.size() - 1)
 
 	if play_sound:
 		_play_hover()
 
-	for i in range(MENU_OPTIONS.size()):
+	for i in range(menu_options.size()):
 		var is_sel = (i == selected_index)
 		item_bars[i].visible = is_sel
 		item_labels[i].add_theme_color_override("font_color", COLOR_BRIGHT if is_sel else COLOR_DIM)
@@ -754,10 +759,7 @@ func _execute_action(idx: int) -> void:
 	if sfx_select and sfx_select.stream:
 		sfx_select.play()
 
-	match idx:
-		0: _start_game()
-		1: _open_settings()
-		2: _quit()
+	(menu_options[idx][1] as Callable).call()
 
 func _is_key(event: InputEvent, keycode: Key) -> bool:
 	return event is InputEventKey and event.pressed and event.keycode == keycode
@@ -796,10 +798,10 @@ func _input(event: InputEvent) -> void:
 		return
 
 	if event.is_action_pressed("ui_up") or _is_key(event, KEY_W):
-		var next_idx = (selected_index - 1 + MENU_OPTIONS.size()) % MENU_OPTIONS.size()
+		var next_idx = (selected_index - 1 + menu_options.size()) % menu_options.size()
 		_update_selection(next_idx, true)
 	elif event.is_action_pressed("ui_down") or _is_key(event, KEY_S):
-		var next_idx = (selected_index + 1) % MENU_OPTIONS.size()
+		var next_idx = (selected_index + 1) % menu_options.size()
 		_update_selection(next_idx, true)
 	elif event.is_action_pressed("ui_accept") or _is_key(event, KEY_ENTER):
 		_execute_action(selected_index)
@@ -975,16 +977,16 @@ func _process(delta: float) -> void:
 # ──────────────────────────────────────────────────────────────────────────────
 #  10. Переходы между сценами
 # ──────────────────────────────────────────────────────────────────────────────
-func _start_game() -> void:
+# Пролог (предыстория → квартира → звонок → улица → дорога и авария) и дальше вся история;
+# цепочка — в scripts/cutscenes/PrologueFlow.gd (Jan-ky)
+func _new_game() -> void:
 	VHSOverlay.glitch(1.0)
-	if GameManager:
-		GameManager.active_map_path = "res://scenes/Шоссе.json"
-		# Пролог (предыстория → квартира → звонок → улица → дорога и авария) показывается
-		# один раз за запуск игры; цепочка — в scripts/cutscenes/PrologueFlow.gd (Jan-ky)
-		if not GameManager.intro_cutscene_played:
-			preload("res://scripts/cutscenes/PrologueFlow.gd").start_new_game(get_tree())
-			return
-	GameManager.change_scene_fast("res://scenes/Main.tscn")
+	SaveGame.skip_basement = false
+	preload("res://scripts/cutscenes/PrologueFlow.gd").start_new_game(get_tree())
+
+func _continue_game(chapter: String) -> void:
+	VHSOverlay.glitch(1.0)
+	SaveGame.open(chapter)
 
 func _quit() -> void:
 	get_tree().quit()
