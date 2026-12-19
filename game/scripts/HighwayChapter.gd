@@ -64,7 +64,7 @@ var _creature: Node3D
 var _creature_gait := "idle"
 var _creature_speed := 0.0
 var _spots: Array = []
-var _count: Label
+var _breath_left := 0.0        # сколько ещё можно дышать, пока существо слушает
 var _sam_at := -100.0      # когда Итан начал говорить в комнате Сэма
 var _run_t := 0.0          # сколько бежит по дому во время побега
 var _call_spot: StorySpot
@@ -317,8 +317,8 @@ func _setup_missions() -> void:
 		{"text": "Спрячься в шкаф в комнате Сэма", "done": func(): return _done.has("hidden")},
 		{"text": "Не шевелись", "done": func(): return _done.has("creature_gone")},
 		{"text": "Тихо выйди из дома, не беги", "done": func(): return _done.has("tripped")},
-		{"text": "Спрячься за гаражом", "done": func(): return _done.has("at_garage")},
-		{"text": "Выгляни из-за угла", "done": func(): return _done.has("peeked")},
+		{"text": "Спрячься за гаражом: обойди его справа", "done": func(): return _done.has("at_garage")},
+		{"text": "Выгляни из-за дальнего угла гаража", "done": func(): return _done.has("peeked")},
 		{"text": "Иди вдоль стены к другому углу", "done": func(): return _ending},
 	])
 	add_child(_missions)
@@ -1150,6 +1150,13 @@ func _process(delta: float) -> void:
 		var view_cam := get_viewport().get_camera_3d()
 		if view_cam:
 			_moon.global_position = view_cam.global_position + MOON_DIR * MOON_DIST
+	if _listening and not _caught and is_instance_valid(_player):
+		var breath: Variant = _player.get("breath_sys")
+		if breath and not breath.call("is_breath_held"):
+			_breath_left -= get_process_delta_time()
+			if _breath_left <= 0.0:
+				_say("ИТАН", "Оно услышало дыхание…", 1.6)
+				_on_caught()
 	if _hide_watch and not _caught and is_instance_valid(_player) and not _is_hidden():
 		_on_caught()
 	if _ending or not is_instance_valid(_player) or _player.get("is_in_cutscene") == true:
@@ -1593,6 +1600,8 @@ func _run_hooves(retry: bool) -> void:
 	if door:
 		door.call("open_by_enemy", _creature)
 	_hide_watch = true
+	_warn.text = "[Q / Y, зажать]  Задержи дыхание"
+	_warn.modulate.a = 1.0
 	_creature_gait = "walk"
 	_creature_speed = 0.5
 	var tw2 := create_tween()
@@ -1601,6 +1610,9 @@ func _run_hooves(retry: bool) -> void:
 	_creature_gait = "idle"
 	_creature_speed = 0.0
 	_sound_at("res://assets/audio/monster/monster_breath.wav", SAM_DOOR + Vector3(0.0, 2.0, 0.0), -2.0)
+	# Стоит и слушает: дышать нельзя
+	_breath_left = BREATH_GRACE
+	_listening = true
 	for look: float in [-PI * 0.25, -PI * 0.75, -PI * 0.5]:
 		var turn := create_tween()
 		turn.tween_property(_creature, "rotation:y", look, 1.0).set_trans(Tween.TRANS_SINE)
@@ -1608,6 +1620,8 @@ func _run_hooves(retry: bool) -> void:
 		await get_tree().create_timer(0.6, false).timeout
 		if _caught:
 			return
+	_listening = false
+	create_tween().tween_property(_warn, "modulate:a", 0.0, 0.4)
 	# Ничего не заметило и ушло в соседнюю комнату
 	_creature_gait = "walk"
 	_creature_speed = 0.55
@@ -1633,6 +1647,8 @@ func _run_hooves(retry: bool) -> void:
 # оно входит в открытую дверь, поднимается по лестнице и идёт по коридору к комнате Сэма.
 # При повторе после смерти показывается только последний кадр.
 const HIDE_SECONDS := 7.0
+const BREATH_GRACE := 1.4         # столько можно дышать, пока оно слушает, потом услышит
+var _listening := false
 const LEG_SHOTS := [
 	# откуда, куда, секунды, камера, взгляд камеры
 	[Vector3(-50.6, 0.16, -225.0), Vector3(-54.15, 0.16, -225.0), 3.0, Vector3(-55.65, 0.2, -225.0), Vector3(-53.0, 0.52, -225.0)],
@@ -1669,7 +1685,7 @@ func _leg_cutscene(short: bool) -> void:
 		var to: Vector3 = shot[1]
 		_black.color.a = 1.0
 		legs.global_position = from
-		legs.rotation.y = atan2(to.x - from.x, to.z - from.z) + PI
+		legs.rotation.y = atan2(to.x - from.x, to.z - from.z)  # лицо модели вдоль +Z
 		var follow: bool = shot.size() > 5 and shot[5]
 		if follow:
 			cam.global_position = from + (shot[3] as Vector3)
@@ -1715,22 +1731,10 @@ func _leg_cutscene(short: bool) -> void:
 
 # Отсчёт: крупные цифры и сердце. Залез в шкаф — оно подходит к двери чуть раньше
 func _hide_countdown(seconds: float) -> bool:
-	if _count == null:
-		_count = Label.new()
-		_count.add_theme_font_size_override("font_size", 96)
-		_count.add_theme_color_override("font_color", Color(0.86, 0.1, 0.08))
-		_count.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
-		_count.add_theme_constant_override("outline_size", 10)
-		_count.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		_count.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
-		_count.offset_left = -200.0
-		_count.offset_right = 200.0
-		_count.offset_top = 150.0
-		_count.offset_bottom = 260.0
-		_layer.add_child(_count)
+	# Цифр на экране нет: сколько осталось, слышно по копытам и сердцу
 	_warn.text = "СПРЯЧЬСЯ В ШКАФ"
 	_warn.modulate.a = 1.0
-	_count.visible = true
+	create_tween().tween_property(_warn, "modulate:a", 0.0, 0.8).set_delay(2.2)
 	var heart := _sound("res://assets/heart.mp3", -4.0, 1.25)
 	var left := seconds
 	var beat := 0.0
@@ -1739,7 +1743,8 @@ func _hide_countdown(seconds: float) -> bool:
 		await get_tree().process_frame
 		var dt := get_process_delta_time()
 		left -= dt
-		_count.text = str(maxi(1, int(ceil(left))))
+		if is_instance_valid(heart):
+			heart.pitch_scale = lerpf(1.6, 1.1, left / seconds)
 		beat -= dt
 		if beat <= 0.0:
 			# Стук всё ближе к двери комнаты
@@ -1751,9 +1756,7 @@ func _hide_countdown(seconds: float) -> bool:
 				break
 		else:
 			inside = 0.0
-	_count.visible = false
-	var fade := create_tween()
-	fade.tween_property(_warn, "modulate:a", 0.0, 0.3)
+	create_tween().tween_property(_warn, "modulate:a", 0.0, 0.3)
 	if is_instance_valid(heart):
 		heart.stop()
 	return _is_hidden()
@@ -1784,9 +1787,8 @@ func _on_caught() -> void:
 		return
 	_caught = true
 	_hide_watch = false
+	_listening = false
 	_player.set("is_in_cutscene", true)
-	if _count:
-		_count.visible = false
 	_warn.modulate.a = 0.0
 	var scare := SkinwalkerScare.new()
 	add_child(scare)
@@ -1828,18 +1830,33 @@ func _on_heard_running() -> void:
 
 func _run_trip() -> void:
 	_player.set("is_in_cutscene", true)
+	# Летит вперёд туда, куда бежал: раньше камера просто опускалась на месте
+	var dir := Vector3(_player.velocity.x, 0.0, _player.velocity.z)
+	if dir.length() < 0.5:
+		dir = -_player.global_basis.z
+	dir.y = 0.0
+	dir = dir.normalized()
 	_player.velocity = Vector3.ZERO
 	_sound("res://assets/audio/player_step.wav", 0.0, 0.55)
 	var fall := create_tween().set_parallel()
-	fall.tween_property(_head, "position:y", 0.7, 0.3).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-	fall.tween_property(_head, "rotation:z", deg_to_rad(12.0), 0.3)
+	fall.tween_property(_head, "position:y", 0.36, 0.45).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	fall.tween_property(_head, "rotation:x", deg_to_rad(-38.0), 0.4).set_trans(Tween.TRANS_SINE)
+	fall.tween_property(_head, "rotation:z", deg_to_rad(9.0), 0.45)
+	fall.tween_method(func(v: float) -> void: _player.move_and_collide(dir * v * get_process_delta_time()), 4.2, 1.6, 0.5)
 	await fall.finished
+	_sound("res://assets/audio/intro/body_fall.wav", -6.0, 1.1)
+	# Удар о землю: короткий отскок, голова поднимается
+	var hit := create_tween()
+	hit.tween_property(_head, "position:y", 0.46, 0.09)
+	hit.tween_property(_head, "position:y", 0.38, 0.14)
+	hit.parallel().tween_property(_head, "rotation:x", deg_to_rad(-8.0), 0.5).set_trans(Tween.TRANS_SINE)
 	_say("ИТАН", "Ах!..", 1.2)
 	await get_tree().create_timer(0.9, false).timeout
 	_say("ИТАН", "(зажимает рот) …Поздно. Оно услышало.", 2.6)
 	var up := create_tween().set_parallel()
-	up.tween_property(_head, "position:y", 1.62, 0.6).set_trans(Tween.TRANS_SINE)
-	up.tween_property(_head, "rotation:z", 0.0, 0.6)
+	up.tween_property(_head, "position:y", 1.62, 0.9).set_trans(Tween.TRANS_SINE)
+	up.tween_property(_head, "rotation:x", 0.0, 0.8).set_trans(Tween.TRANS_SINE)
+	up.tween_property(_head, "rotation:z", 0.0, 0.7)
 	await up.finished
 	_player.set("is_in_cutscene", false)
 	# Быстрый стук копыт сверху и вниз по лестнице
@@ -1858,7 +1875,7 @@ func _run_trip() -> void:
 		if _peeking or _done.has("peeked"):
 			return
 		var from := _creature.global_position
-		_creature.rotation.y = atan2(target.x - from.x, target.z - from.z) + PI
+		_creature.rotation.y = atan2(target.x - from.x, target.z - from.z)
 		_creature_walk = create_tween()
 		_creature_walk.tween_property(_creature, "global_position", target, from.distance_to(target) / 2.4)
 		# Не await finished: если игрок выглянет раньше, шаг обрывается (kill) и сигнала не будет
@@ -1875,6 +1892,21 @@ func _show_peek_spot() -> void:
 	if is_instance_valid(_peek_spot) or _done.has("peeked"):
 		return
 	_peek_spot = _spot(GARAGE_PEEK + Vector3(0.1, 1.2, 0.3), Vector3(1.2, 2.0, 1.4), "Выглянуть из-за угла", _on_peek)
+	# Метка на углу: без неё угол в темноте не находили. Живёт вместе с точкой
+	var mark := Label3D.new()
+	mark.text = "▼"
+	mark.font_size = 64
+	mark.pixel_size = 0.007
+	mark.modulate = Color(0.95, 0.85, 0.5, 0.75)
+	mark.outline_size = 8
+	mark.outline_modulate = Color(0, 0, 0, 0.6)
+	mark.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	mark.no_depth_test = true
+	_peek_spot.add_child(mark)
+	mark.position = Vector3(0.0, 0.75, 0.0)
+	var bob := mark.create_tween().set_loops()
+	bob.tween_property(mark, "position:y", 0.6, 0.6).set_trans(Tween.TRANS_SINE)
+	bob.tween_property(mark, "position:y", 0.75, 0.6).set_trans(Tween.TRANS_SINE)
 
 
 # Лунный контровой свет и слабая подсветка спереди: силуэт видно, но не в подробностях
@@ -1928,7 +1960,8 @@ func _on_peek() -> void:
 	if is_instance_valid(_creature):
 		_creature_gait = "walk"
 		_creature_speed = 1.0
-		_creature.rotation.y = -PI * 0.5
+		var turn := create_tween()
+		turn.tween_property(_creature, "rotation:y", _creature.rotation.y - PI, 0.7).set_trans(Tween.TRANS_SINE)
 		var go := create_tween()
 		go.tween_property(_creature, "global_position", CREATURE_WAIT + Vector3(14.0, 0.0, -1.0), 5.0)
 		go.tween_callback(_creature.queue_free)

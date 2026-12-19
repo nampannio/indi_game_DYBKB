@@ -293,6 +293,10 @@ func _start() -> void:
 	await shot("16_in_wardrobe.png")
 	guard = 0.0
 	while not ch.get("_done").has("creature_gone") and guard < 25.0:
+		if ch.get("_hide_watch"):
+			Input.action_press("hold_breath")
+		else:
+			Input.action_release("hold_breath")
 		await wait(0.5)
 		guard += 0.5
 	note("существо ушло: %s за %.1f с | субтитр: %s" % [ch.get("_done").has("creature_gone"), guard, subtitle()])
@@ -332,6 +336,10 @@ func _start() -> void:
 		player.call("enter_hiding", wardrobe)
 	guard = 0.0
 	while not ch.get("_done").has("creature_gone") and guard < 30.0:
+		if ch.get("_hide_watch"):
+			Input.action_press("hold_breath")
+		else:
+			Input.action_release("hold_breath")
 		await wait(0.5)
 		guard += 0.5
 	note("ПРОВЕРКА повтор пряток: существо снова ушло=%s за %.1f с, пойман=%s" % [ch.get("_done").has("creature_gone"), guard, ch.get("_caught")])

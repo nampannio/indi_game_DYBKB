@@ -613,6 +613,11 @@ func play_ch1() -> void:
 	await until(func(): return not free_now(), "сцена копыт", 25.0)
 	await until(free_now, "конец сцены копыт", 40.0)
 	await hide_in(ch.SAM_WARDROBE, "шкаф Сэма")
+	# Пока существо слушает, держит дыхание
+	await until(func(): return ch._hide_watch, "дверь открылась", 30.0)
+	Input.action_press("hold_breath")
+	await until(func(): return not ch._hide_watch, "существо отошло", 30.0)
+	Input.action_release("hold_breath")
 	if not await until(func(): return d.has("creature_gone"), "существо ушло", 60.0):
 		_catches += 1
 	await leave_hiding()

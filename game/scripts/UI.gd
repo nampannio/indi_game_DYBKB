@@ -89,7 +89,8 @@ var hand_right_rect: TextureRect = null
 var hotbar_container: PanelContainer = null
 var hotbar_slots: Array[PanelContainer] = []
 var hotbar_slot_buttons: Array[Button] = []
-var hotbar_slot_icons: Array[Label] = []
+var hotbar_slot_icons: Array[ItemIcon] = []
+var hotbar_name: Label = null       # что сейчас в руке, над ячейками
 var hotbar_slot_numbers: Array[Label] = []
 var hotbar_slot_counts: Array[Label] = []
 var hotbar_fade_timer: float = 3.5
@@ -388,14 +389,11 @@ func _build_hotbar_ui() -> void:
 		inner.add_child(num_lbl)
 
 		# Иконка предмета
-		var icn_lbl = Label.new()
-		icn_lbl.text = "·"
-		icn_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		icn_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		var icn_lbl = ItemIcon.new()
+		icn_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		icn_lbl.set_anchors_preset(Control.PRESET_FULL_RECT)
-		icn_lbl.add_theme_font_size_override("font_size", 19)
-		icn_lbl.add_theme_color_override("font_color", Color(0.85, 0.88, 0.92))
 		inner.add_child(icn_lbl)
+		inner.move_child(icn_lbl, 0)
 
 		# Количество (x3)
 		var cnt_lbl = Label.new()
@@ -415,13 +413,25 @@ func _build_hotbar_ui() -> void:
 		hotbar_slot_numbers.append(num_lbl)
 		hotbar_slot_counts.append(cnt_lbl)
 
+	hotbar_name = Label.new()
+	hotbar_name.set_anchor_and_offset(SIDE_LEFT, 0.0, 30)
+	hotbar_name.set_anchor_and_offset(SIDE_RIGHT, 0.0, 360)
+	hotbar_name.set_anchor_and_offset(SIDE_BOTTOM, 1.0, -106)
+	hotbar_name.set_anchor_and_offset(SIDE_TOP, 1.0, -128)
+	hotbar_name.add_theme_font_size_override("font_size", 14)
+	hotbar_name.add_theme_color_override("font_color", Color(0.9, 0.88, 0.8))
+	hotbar_name.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
+	hotbar_name.add_theme_constant_override("outline_size", 4)
+	root_ctrl.add_child(hotbar_name)
+	hotbar_container.visibility_changed.connect(func() -> void: hotbar_name.visible = hotbar_container.visible)
+
 	_refresh_hotbar()
 
 func _refresh_hotbar() -> void:
 	if hotbar_slots.is_empty():
 		return
 	var items: Array[Dictionary] = GameManager.get_backpack_items()
-	var active_idx: int = GameManager.active_item_index
+	var in_hand := ""
 
 	for i in range(hotbar_slots.size()):
 		var slot_p = hotbar_slots[i]
@@ -466,48 +476,33 @@ func _refresh_hotbar() -> void:
 
 		if has_item:
 			var iid = str(itm.get("id", ""))
-			var short_tag = "—"
-			var tag_color = Color(1.0, 1.0, 1.0)
+			if is_active:
+				in_hand = str(itm.get("name", ""))
 			if itm.has("key_id"):
-				short_tag = "№%d" % int(itm["key_id"])
 				var DoorScript = load("res://scripts/Door.gd")
 				var th = DoorScript.get_lock_theme(int(itm["key_id"]))
-				tag_color = th.get("color", Color(1.0, 0.85, 0.25))
-			elif iid == "flashlight":
-				short_tag = "ФОН"
-				tag_color = Color(1.0, 0.93, 0.7)
-			elif iid == "crowbar":
-				short_tag = "ЛОМ"
-				tag_color = Color(0.95, 0.35, 0.30)
-			elif iid == "battery":
-				short_tag = "АКК"
-				tag_color = Color(0.35, 0.95, 0.45)
-			elif iid == "bottle":
-				short_tag = "БУТ"
-				tag_color = Color(0.45, 0.85, 0.90)
+				icn.set_item("key", th.get("color", Color(1.0, 0.85, 0.25)), "№%d" % int(itm["key_id"]))
+			elif iid.begins_with("key_"):
+				icn.set_item("key", Color(1.0, 0.85, 0.25))
 			elif iid == "fuse_red":
-				short_tag = "ПР-К"
-				tag_color = Color(1.0, 0.35, 0.35)
+				icn.set_item("fuse", Color(1.0, 0.35, 0.35), "К")
 			elif iid == "fuse_blue":
-				short_tag = "ПР-С"
-				tag_color = Color(0.35, 0.70, 1.0)
+				icn.set_item("fuse", Color(0.35, 0.70, 1.0), "С")
 			elif iid == "fuse_green":
-				short_tag = "ПР-З"
-				tag_color = Color(0.35, 1.0, 0.45)
+				icn.set_item("fuse", Color(0.35, 1.0, 0.45), "З")
 			elif iid == "road_flare":
-				short_tag = "РАК"
-				tag_color = Color(1.0, 0.55, 0.20)
+				icn.set_item("flare")
+			elif iid in ["flashlight", "crowbar", "battery"]:
+				icn.set_item(iid)
 			else:
-				short_tag = str(itm.get("name", "—")).substr(0, 3).to_upper()
-
-			icn.text = short_tag
-			icn.modulate = tag_color
+				icn.set_item("other", Color.WHITE, str(itm.get("name", "—")).substr(0, 3))
 			var count_val: int = int(itm.get("count", 1))
 			cnt.text = "x%d" % count_val if count_val > 1 else ""
 		else:
-			icn.text = "·"
-			icn.modulate = Color(0.40, 0.42, 0.46, 0.35)
+			icn.set_item("")
 			cnt.text = ""
+	if hotbar_name:
+		hotbar_name.text = in_hand
 
 func _flash_hotbar() -> void:
 	hotbar_fade_timer = 3.5
@@ -2219,7 +2214,7 @@ func _build_controls_help() -> void:
 		["ESC", "пауза и все кнопки"],
 	]
 	# Выше пяти ячеек предметов, чтобы не налезать на них
-	_add_controls_rows(controls_help, rows, 30.0, 486.0, 24.0)
+	_add_controls_rows(controls_help, rows, 30.0, 462.0, 24.0)
 
 	var tw = create_tween()
 	tw.tween_interval(22.0)
