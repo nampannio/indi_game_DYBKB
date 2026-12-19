@@ -35,7 +35,7 @@ const OUTLINE_COLOR := Color(0.95, 0.94, 0.9, 1.0)
 var current_highlighted_node: Node = null
 
 # ── Удержание: вещи берутся не сразу, а если держать кнопку HOLD_TIME секунд ──
-const HOLD_TIME: float = 1.0
+const HOLD_TIME: float = 0.4
 const HOLD_VERBS := ["взять", "подобрать", "забрать", "съесть", "доесть", "снять турку", "поднять доску"]
 const INSTANT_TYPES := ["note", "note_safe", "note_safe_code", "light_switch", "door", "story_spot"]
 var _hold_target: Node = null
