@@ -345,6 +345,16 @@ func _build_shed() -> void:
 	for s in [-1.0, 1.0]:
 		_solid(SHED + Vector3(s * (door_half + side_w * 0.5), 1.2, d * 0.5), Vector3(side_w, 2.4, 0.08))
 	_solid(SHED + Vector3(w * 0.5 - 0.4, 0.42, -0.25), Vector3(0.7, 0.84, 1.5))
+	# Приоткрытая дверь тоже твёрдая
+	var leaf := StaticBody3D.new()
+	leaf.name = "ShedDoorSolid"
+	var leaf_shape := CollisionShape3D.new()
+	var leaf_box := BoxShape3D.new()
+	leaf_box.size = Vector3(door_half * 2.0 - 0.06, door_top - 0.1, 0.06)
+	leaf_shape.shape = leaf_box
+	leaf.add_child(leaf_shape)
+	add_child(leaf)
+	leaf.global_transform = global_transform * _xf(SHED) * door_at * _xf(Vector3(door_half - 0.03, door_top * 0.5, 0.0))
 
 
 # Монтировка прислонена к западной стене сарая. Отдельный узел ShedCrowbar:

@@ -544,7 +544,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			head.rotation.x = clamp(head.rotation.x, deg_to_rad(-16.0), deg_to_rad(16.0))
 			return
 		elif is_hiding:
-			if hiding_type == "wardrobe":
+			if _enter_t >= 0.0:
+				pass
+			elif hiding_type == "wardrobe":
 				# Свободный горизонтальный обзор сквозь щели шкафа: только влево-вправо, верх/низ убран!
 				head.rotate_y(-event.relative.x * MOUSE_SENSITIVITY * GameManager.mouse_sensitivity)
 				head.rotation.y = clamp(head.rotation.y, deg_to_rad(-75), deg_to_rad(75))
@@ -634,7 +636,9 @@ func _physics_process(delta: float) -> void:
 			head.rotate_x(-input_y * look_speed * 0.5 * delta)
 			head.rotation.x = clamp(head.rotation.x, deg_to_rad(-16.0), deg_to_rad(16.0))
 		elif is_hiding:
-			if hiding_type == "wardrobe":
+			if _enter_t >= 0.0:
+				pass
+			elif hiding_type == "wardrobe":
 				head.rotate_y(-input_x * look_speed * delta)
 				head.rotation.y = clamp(head.rotation.y, deg_to_rad(-75), deg_to_rad(75))
 				head.rotation.x = 0.0
@@ -712,8 +716,9 @@ func _physics_process(delta: float) -> void:
 		if hiding_type in ["wardrobe", "bed"]:
 			head.rotation.x = 0.0
 			camera.rotation.x = 0.0
+		_update_wardrobe_enter(delta)
 
-		if Input.is_action_just_pressed("interact") or rt_just_pressed:
+		if _enter_t < 0.0 and (Input.is_action_just_pressed("interact") or rt_just_pressed):
 			exit_hiding()
 
 		_update_hover_hint()
@@ -1150,6 +1155,7 @@ func enter_hiding(node: Node3D) -> void:
 		return
 	is_hiding = true
 	hiding_node = node
+	var enter_from := camera.global_transform
 	hiding_type = str(node.get_meta("hiding_type", ""))
 	if hiding_type == "":
 		var itype = str(node.get_meta("item_type", "")).to_lower()
@@ -1190,6 +1196,7 @@ func enter_hiding(node: Node3D) -> void:
 			wardrobe_light.visible = true
 		if GameManager.ui_ref:
 			GameManager.ui_ref.call("set_hiding_mode", "wardrobe")
+		_start_wardrobe_enter(node, enter_from)
 	elif hiding_type == "bed":
 		# Залезаем под край кровати прямо на уровне пола (НЕ под землю!)
 		global_position = node.to_global(Vector3(0.55, 0.02, 0.0))
@@ -1206,10 +1213,89 @@ func enter_hiding(node: Node3D) -> void:
 		if GameManager.ui_ref:
 			GameManager.ui_ref.call("set_hiding_mode", "bed")
 
+# ── Вход в шкаф: створки распахиваются, Итан шагает внутрь, разворачивается, створки закрываются.
+# Двигается только камера. Прятаться он начинает сразу: ИИ и коллизия от анимации не зависят.
+const WARDROBE_ENTER := 1.15
+const WARDROBE_OPEN_DEG := 105.0
+var _enter_t: float = -1.0
+var _enter_from := Transform3D.IDENTITY
+var _enter_node: Node3D = null
+var _leaf_tween: Tween = null
+
+
+func _start_wardrobe_enter(node: Node3D, from: Transform3D) -> void:
+	if not is_inside_tree() or node.get_node_or_null("DoorL") == null:
+		return
+	if _leaf_tween:
+		_leaf_tween.kill()
+	_enter_from = from
+	_enter_node = node
+	_enter_t = 0.0
+	camera.near = hiding_saved_camera_near
+	_play_wardrobe_creak(node)
+
+
+func _set_wardrobe_leaves(node: Node3D, open: float) -> void:
+	if not is_instance_valid(node):
+		return
+	for side in [["DoorL", -1.0], ["DoorR", 1.0]]:
+		var leaf := node.get_node_or_null(str(side[0])) as Node3D
+		if leaf:
+			leaf.rotation_degrees.y = float(side[1]) * WARDROBE_OPEN_DEG * open
+
+
+func _play_wardrobe_creak(node: Node3D) -> void:
+	var p := AudioStreamPlayer3D.new()
+	p.stream = load("res://assets/audio/intro/door_creak.wav")
+	p.volume_db = -12.0
+	p.pitch_scale = 1.25
+	node.add_child(p)
+	p.play()
+	p.finished.connect(p.queue_free)
+
+
+func _update_wardrobe_enter(delta: float) -> void:
+	if _enter_t < 0.0:
+		return
+	if not is_hiding or not is_instance_valid(_enter_node):
+		_enter_t = -1.0
+		return
+	_enter_t += delta
+	var k := clampf(_enter_t / WARDROBE_ENTER, 0.0, 1.0)
+	_set_wardrobe_leaves(_enter_node, smoothstep(0.0, 0.3, k) * (1.0 - smoothstep(0.72, 1.0, k)))
+	if k >= 1.0:
+		_enter_t = -1.0
+		camera.near = 0.015
+		camera.transform = Transform3D.IDENTITY
+		return
+	var inside := head.global_transform
+	# Сначала встаёт перед створками лицом к шкафу, потом шагает внутрь и разворачивается
+	var front := _enter_node.to_global(Vector3(0.0, 0.0, 1.15))
+	front.y = inside.origin.y
+	var yaw_in := _enter_node.global_rotation.y
+	var pos := _enter_from.origin.lerp(front, smoothstep(0.0, 0.35, k))
+	pos = pos.lerp(inside.origin, smoothstep(0.3, 0.75, k))
+	pos.y -= 0.05 * sin(PI * smoothstep(0.35, 0.8, k))
+	var q := _enter_from.basis.get_rotation_quaternion().slerp(Quaternion(Vector3.UP, yaw_in), smoothstep(0.0, 0.3, k))
+	q = q * Quaternion(Vector3.UP, PI * smoothstep(0.5, 0.9, k))
+	camera.global_transform = Transform3D(Basis(q), pos)
+
+
 func exit_hiding() -> void:
 	if not is_hiding:
 		return
 	is_hiding = false
+	if hiding_type == "wardrobe" and is_instance_valid(hiding_node) and is_inside_tree():
+		# Вышел: створки остались распахнутыми и закрываются за спиной
+		_enter_t = -1.0
+		camera.transform = Transform3D.IDENTITY
+		var left := hiding_node as Node3D
+		_set_wardrobe_leaves(left, 1.0)
+		_play_wardrobe_creak(left)
+		if _leaf_tween:
+			_leaf_tween.kill()
+		_leaf_tween = create_tween()
+		_leaf_tween.tween_method(func(v: float) -> void: _set_wardrobe_leaves(left, v), 1.0, 0.0, 0.6).set_trans(Tween.TRANS_SINE)
 	if col_node:
 		col_node.disabled = false
 

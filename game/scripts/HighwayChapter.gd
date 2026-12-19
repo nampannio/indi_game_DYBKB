@@ -69,6 +69,7 @@ var _sam_at := -100.0      # когда Итан начал говорить в 
 var _run_t := 0.0          # сколько бежит по дому во время побега
 var _call_spot: StorySpot
 var _names_spot: StorySpot
+var _names_warning: Label3D
 var _peek_spot: StorySpot
 var _peeking := false
 var _creature_walk: Tween
@@ -312,7 +313,7 @@ func _setup_missions() -> void:
 		{"text": "Позови у двери", "done": func(): return _done.has("called")},
 		{"text": "Осмотри комнату отца", "done": func(): return _done.has("father")},
 		{"text": "Зайди в комнату Сэма", "done": func(): return _done.has("sam")},
-		{"text": "Найди ваше с Сэмом место", "done": func(): return _done.has("names")},
+		{"text": "Найди ваше с Сэмом место: угол у шкафа", "done": func(): return _done.has("names")},
 		{"text": "Спрячься в шкаф в комнате Сэма", "done": func(): return _done.has("hidden")},
 		{"text": "Не шевелись", "done": func(): return _done.has("creature_gone")},
 		{"text": "Тихо выйди из дома, не беги", "done": func(): return _done.has("tripped")},
@@ -1192,6 +1193,10 @@ func _update_story(pos: Vector3) -> void:
 	if pos.x < -46.0 and absf(pos.z + 225.0) < 4.0 and pos.y < 2.0 and _once("porch"):
 		_say("ИТАН", "Полицейская лента… Дверь не заперта: здесь уже побывала полиция.", 3.6)
 
+	if not _police_bands.is_empty() and absf(pos.x - FRONT_DOOR.x - 0.6) < 0.55 and absf(pos.z - FRONT_DOOR.z) < 1.0 and pos.y < 2.0:
+		_tear_police_tape()
+		_sound_at("res://assets/audio/cutscenes/strap_cut.wav", FRONT_DOOR + Vector3(0.6, 1.2, 0.0), -8.0)
+
 	var inside := pos.x > -71.0 and pos.x < -53.2 and pos.z > -231.0 and pos.z < -219.0
 	# Вошёл, не позвав: Итан всё равно окликает дом (сюжетная реплика не пропадает)
 	if inside and not _done.has("called") and pos.x < -54.5:
@@ -1262,6 +1267,43 @@ func _finish() -> void:
 
 # ─── Глава 1: дом ─────────────────────────────────────────────────────────────
 
+var _police_bands: Array[MeshInstance3D] = []
+
+
+func _wall_writing(what: String, at: Vector3, tilt: float, px: float, col: Color) -> Label3D:
+	var l := Label3D.new()
+	l.text = what
+	l.font_size = 64
+	l.pixel_size = px
+	l.modulate = col
+	l.outline_size = 0
+	l.shaded = true
+	add_child(l)
+	l.global_position = at
+	l.rotation_degrees.z = tilt
+	return l
+
+
+# Итан проходит сквозь ленту: она рвётся, на косяках остаются висеть обрывки
+func _tear_police_tape() -> void:
+	if _police_bands.is_empty():
+		return
+	var mat: Material = (_police_bands[0].mesh as BoxMesh).material
+	for band in _police_bands:
+		band.queue_free()
+	_police_bands.clear()
+	for k in [[-0.74, 1.62, 0.62, 7.0], [0.74, 1.66, 0.46, -10.0], [0.76, 0.98, 0.38, -5.0]]:
+		var scrap := MeshInstance3D.new()
+		scrap.name = "TapeScrap"
+		var mesh := BoxMesh.new()
+		mesh.size = Vector3(0.006, float(k[2]), 0.075)
+		mesh.material = mat
+		scrap.mesh = mesh
+		add_child(scrap)
+		scrap.global_position = FRONT_DOOR + Vector3(0.6, float(k[1]) - float(k[2]) * 0.5, float(k[0]))
+		scrap.rotation_degrees = Vector3(float(k[3]), 0.0, 0.0)
+
+
 # Полицейская лента на входе, правила бабушки рукой отца, улики в комнате отца
 func _build_chapter_props() -> void:
 	var tape := StandardMaterial3D.new()
@@ -1287,6 +1329,10 @@ func _build_chapter_props() -> void:
 		text.position = Vector3(0.006, 0.0, 0.0)
 		text.rotation_degrees.y = 90.0
 		band.add_child(text)
+		_police_bands.append(band)
+	# После главы 1 лента уже порвана
+	if _basement_mode:
+		_tear_police_tape()
 	# Правила на стене у входа: тот же текст, что у бабушки на заправке
 	var rules := Label3D.new()
 	rules.text = RULES
@@ -1298,6 +1344,11 @@ func _build_chapter_props() -> void:
 	add_child(rules)
 	rules.global_position = Vector3(-53.32, 1.55, -227.2)
 	rules.rotation_degrees.y = -90.0
+	# «Наше место»: детские буквы на стене справа от шкафа Сэма
+	_wall_writing("СЭМ", Vector3(-69.9, 4.02, -230.81), 7.0, 0.0021, Color(0.82, 0.78, 0.66))
+	_wall_writing("ИТАН", Vector3(-69.62, 3.86, -230.81), -5.0, 0.0021, Color(0.82, 0.78, 0.66))
+	_names_warning = _wall_writing("ИТАН, ЕСЛИ ТЫ\nЭТО ЧИТАЕШЬ — БЕГИ.\nОНО ИДЁТ…", Vector3(-69.75, 4.3, -230.81), 2.0, 0.0013, Color(0.5, 0.06, 0.04))
+	_names_warning.visible = _basement_mode
 	# Улики в комнате отца
 	var paper := _flat_mat(Color(0.82, 0.78, 0.68))
 	var dark := _flat_mat(Color(0.12, 0.1, 0.09))
@@ -1341,15 +1392,56 @@ func _crumple_sheet() -> void:
 			top = maxf(top, box.end.y)
 	if top == -INF:
 		return
-	# Тон того же одеяла, что на кровати: складки читаются как смятая постель, а не как белые коробки
-	var sheet := _flat_mat(Color(0.4, 0.42, 0.5))
-	# Откинутый край и складки ближе к изножью, тонкие и низкие
-	for f in [
-		[Vector3(0.55, 0.03, 1.2), Vector3(0.45, 0.012, 0.0), Vector3(0.0, 6.0, 2.0)],
-		[Vector3(0.3, 0.045, 1.0), Vector3(0.72, 0.03, -0.05), Vector3(3.0, -12.0, -7.0)],
-		[Vector3(0.22, 0.05, 0.55), Vector3(0.88, 0.045, 0.2), Vector3(-4.0, 25.0, 9.0)],
-	]:
-		_prop(f[0], FATHER_BED + Vector3(0.0, top, 0.0) + (f[1] as Vector3), f[2], sheet)
+	# Тон того же одеяла, что на кровати. Раньше складками были три наклонённых бруска
+	var cloth := StandardMaterial3D.new()
+	cloth.albedo_color = Color(0.4, 0.42, 0.5)
+	cloth.roughness = 0.95
+	cloth.cull_mode = BaseMaterial3D.CULL_DISABLED
+	cloth.normal_enabled = true
+	cloth.normal_texture = load("res://assets/textures/surface/fabric_n.png")
+	cloth.normal_scale = 0.5
+	var sheet := MeshInstance3D.new()
+	sheet.name = "CrumpledSheet"
+	sheet.mesh = _cloth_mesh(Vector2(0.95, 1.2))
+	sheet.material_override = cloth
+	add_child(sheet)
+	sheet.global_position = FATHER_BED + Vector3(0.5, top + 0.004, 0.0)
+	sheet.rotation_degrees.y = 5.0
+
+
+# Высота ткани в точке: мягкие неровные складки, к краям ложится на матрас,
+# а у одного края скомкана валиком, будто одеяло откинули
+func _cloth_height(u: float, v: float) -> float:
+	var warp := 0.5 * sin(v * 7.0 + 1.3) + 0.3 * sin(v * 13.0 + u * 4.0)
+	var folds := pow(0.5 + 0.5 * sin(u * 17.0 + warp * 2.2), 2.0) * 0.022
+	folds += pow(0.5 + 0.5 * sin(v * 15.0 - u * 9.0 + 2.0), 3.0) * 0.014
+	var roll := exp(-pow((u - 0.2 - 0.05 * sin(v * 6.0)) / 0.09, 2.0)) * (0.05 + 0.015 * sin(v * 11.0))
+	var edge := smoothstep(0.0, 0.1, u) * smoothstep(0.0, 0.1, 1.0 - u) * smoothstep(0.0, 0.08, v) * smoothstep(0.0, 0.08, 1.0 - v)
+	return (folds + roll) * edge
+
+
+func _cloth_mesh(size: Vector2) -> ArrayMesh:
+	var n := 48
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in range(n + 1):
+		for k in range(n + 1):
+			var u := float(i) / n
+			var v := float(k) / n
+			# Край неровный, а не по линейке
+			var x := (u - 0.5) * size.x + 0.03 * sin(v * 9.0 + 0.7) * (2.0 * u - 1.0)
+			var z := (v - 0.5) * size.y + 0.025 * sin(u * 8.0 + 2.1) * (2.0 * v - 1.0)
+			st.set_uv(Vector2(u, v) * 3.0)
+			st.add_vertex(Vector3(x, _cloth_height(u, v), z))
+	for i in range(n):
+		for k in range(n):
+			var a := i * (n + 1) + k
+			var b := a + n + 1
+			for idx in [a, b, a + 1, b, b + 1, a + 1]:
+				st.add_index(idx)
+	st.generate_normals()
+	st.generate_tangents()
+	return st.commit()
 
 
 func _flat_mat(c: Color) -> StandardMaterial3D:
@@ -1412,7 +1504,8 @@ func _open_front_door() -> void:
 	_spot(Vector3(-63.1, 5.05, -219.35), Vector3(0.45, 0.55, 0.2), "Посмотреть календарь", _on_clue.bind("Календарь. Обведено число… Это день, когда я разбился на дороге."))
 	_spot(Vector3(-63.25, 4.25, -219.62), Vector3(0.3, 0.2, 0.3), "Включить диктофон", _on_tape)
 	_spot(Vector3(-53.45, 1.55, -227.2), Vector3(0.25, 0.8, 1.2), "Прочитать", _on_clue.bind("Это почерк отца… Те же правила, что у бабушки на заправке. Он знал."))
-	_names_spot = _spot(Vector3(-70.45, 3.7, -230.55), Vector3(0.9, 0.8, 0.5), "Присмотреться к углу", _on_names)
+	# Справа от шкафа, у самой стены: раньше точка была зажата в щели за шкафом, и её не находили
+	_names_spot = _spot(Vector3(-69.75, 4.0, -230.7), Vector3(0.75, 0.9, 0.35), "Присмотреться к углу", _on_names)
 
 
 func _on_call() -> void:
@@ -1452,6 +1545,8 @@ func _on_names() -> void:
 		return
 	_done["names"] = true
 	_drop(_names_spot)
+	if is_instance_valid(_names_warning):
+		_names_warning.visible = true
 	_say("ИТАН", "«СЭМ» и «ИТАН»… Детский почерк. А над ними…", 3.2)
 	await get_tree().create_timer(3.6, false).timeout
 	_say("", "«ИТАН, ЕСЛИ ТЫ ЭТО ЧИТАЕШЬ — БЕГИ. ОНО ИДЁТ…»", 4.2)

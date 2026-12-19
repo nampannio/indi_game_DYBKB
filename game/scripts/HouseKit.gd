@@ -409,7 +409,6 @@ static func add_wardrobe_body(body: Node3D, ghost: bool) -> void:
 	var frame: Array = []
 	var panel: Array = []
 	var crown: Array = []
-	var bronze: Array = []
 	# Корпус
 	carcass.append(_wbox(Vector3(0.07, 2.0, 0.62), Vector3(-0.615, 1.14, 0)))
 	carcass.append(_wbox(Vector3(0.07, 2.0, 0.62), Vector3(0.615, 1.14, 0)))
@@ -436,43 +435,57 @@ static func add_wardrobe_body(body: Node3D, ghost: bool) -> void:
 		frame.append(_wbox(Vector3(0.1, 1.86, 0.04), Vector3(s * 0.625, 1.17, 0.315)))
 	frame.append(_wbox(Vector3(1.15, 0.05, 0.04), Vector3(0, 2.085, 0.315)))
 	frame.append(_wbox(Vector3(1.15, 0.05, 0.04), Vector3(0, 0.255, 0.315)))
-	# Створки
+	# Створки: отдельные узлы DoorL и DoorR на петлях, чтобы шкаф открывался
 	for s: float in [-1.0, 1.0]:
-		carcass.append(_wbox(Vector3(0.56, 1.14, 0.022), Vector3(s * 0.285, 0.85, 0.316)))
-		carcass.append(_wbox(Vector3(0.505, 0.62, 0.022), Vector3(s * 0.3125, 1.75, 0.316)))
-		frame.append(_wbox(Vector3(0.095, 1.78, 0.03), Vector3(s * 0.5175, 1.17, 0.337)))
-		frame.append(_wbox(Vector3(0.095, 1.2, 0.03), Vector3(s * 0.0525, 0.86, 0.337)))
-		frame.append(_wbox(Vector3(0.09, 0.68, 0.03), Vector3(s * 0.105, 1.72, 0.337)))
-		frame.append(_wbox(Vector3(0.37, 0.1, 0.03), Vector3(s * 0.285, 0.33, 0.337)))
-		frame.append(_wbox(Vector3(0.37, 0.16, 0.03), Vector3(s * 0.285, 1.38, 0.337)))
-		frame.append(_wbox(Vector3(0.32, 0.1, 0.03), Vector3(s * 0.31, 2.01, 0.337)))
+		var d_carcass: Array = []
+		var d_frame: Array = []
+		var d_panel: Array = []
+		var d_bronze: Array = []
+		d_carcass.append(_wbox(Vector3(0.56, 1.14, 0.022), Vector3(s * 0.285, 0.85, 0.316)))
+		d_carcass.append(_wbox(Vector3(0.505, 0.62, 0.022), Vector3(s * 0.3125, 1.75, 0.316)))
+		d_frame.append(_wbox(Vector3(0.095, 1.78, 0.03), Vector3(s * 0.5175, 1.17, 0.337)))
+		d_frame.append(_wbox(Vector3(0.095, 1.2, 0.03), Vector3(s * 0.0525, 0.86, 0.337)))
+		d_frame.append(_wbox(Vector3(0.09, 0.68, 0.03), Vector3(s * 0.105, 1.72, 0.337)))
+		d_frame.append(_wbox(Vector3(0.37, 0.1, 0.03), Vector3(s * 0.285, 0.33, 0.337)))
+		d_frame.append(_wbox(Vector3(0.37, 0.16, 0.03), Vector3(s * 0.285, 1.38, 0.337)))
+		d_frame.append(_wbox(Vector3(0.32, 0.1, 0.03), Vector3(s * 0.31, 2.01, 0.337)))
 		# Выпуклые филёнки с тонкой фаской
-		panel.append(_wbox(Vector3(0.31, 0.88, 0.016), Vector3(s * 0.285, 0.84, 0.333)))
-		panel.append(_wbox(Vector3(0.25, 0.75, 0.018), Vector3(s * 0.285, 0.84, 0.345)))
-		panel.append(_wbox(Vector3(0.26, 0.46, 0.016), Vector3(s * 0.31, 1.72, 0.333)))
-		panel.append(_wbox(Vector3(0.2, 0.33, 0.018), Vector3(s * 0.31, 1.72, 0.345)))
+		d_panel.append(_wbox(Vector3(0.31, 0.88, 0.016), Vector3(s * 0.285, 0.84, 0.333)))
+		d_panel.append(_wbox(Vector3(0.25, 0.75, 0.018), Vector3(s * 0.285, 0.84, 0.345)))
+		d_panel.append(_wbox(Vector3(0.26, 0.46, 0.016), Vector3(s * 0.31, 1.72, 0.333)))
+		d_panel.append(_wbox(Vector3(0.2, 0.33, 0.018), Vector3(s * 0.31, 1.72, 0.345)))
 		# Петли, накладка и ручка
 		for y: float in [0.56, 1.88]:
-			bronze.append(_wbox(Vector3(0.018, 0.085, 0.03), Vector3(s * 0.572, y, 0.34)))
-		bronze.append(_wbox(Vector3(0.05, 0.15, 0.006), Vector3(s * 0.05, 1.12, 0.355)))
+			d_bronze.append(_wbox(Vector3(0.018, 0.085, 0.03), Vector3(s * 0.572, y, 0.34)))
+		d_bronze.append(_wbox(Vector3(0.05, 0.15, 0.006), Vector3(s * 0.05, 1.12, 0.355)))
 		var knob := SphereMesh.new()
 		knob.radius = 0.021
 		knob.height = 0.042
 		knob.radial_segments = 8
 		knob.rings = 4
-		bronze.append([knob, Transform3D(Basis.IDENTITY, Vector3(s * 0.05, 1.15, 0.378))])
+		d_bronze.append([knob, Transform3D(Basis.IDENTITY, Vector3(s * 0.05, 1.15, 0.378))])
 		var neck := CylinderMesh.new()
 		neck.top_radius = 0.008
 		neck.bottom_radius = 0.008
 		neck.height = 0.03
 		neck.radial_segments = 6
-		bronze.append([neck, Transform3D(Basis.from_euler(Vector3(PI * 0.5, 0, 0)), Vector3(s * 0.05, 1.15, 0.36))])
+		d_bronze.append([neck, Transform3D(Basis.from_euler(Vector3(PI * 0.5, 0, 0)), Vector3(s * 0.05, 1.15, 0.36))])
+		var leaf := Node3D.new()
+		leaf.name = "DoorL" if s < 0.0 else "DoorR"
+		leaf.position = Vector3(s * 0.565, 0.0, 0.327)
+		body.add_child(leaf)
+		for list: Array in [d_carcass, d_frame, d_panel, d_bronze]:
+			for part: Array in list:
+				part[1] = (part[1] as Transform3D).translated(-leaf.position)
+		_wardrobe_part(leaf, d_carcass, "wardrobe_carcass", Color(0.17, 0.105, 0.062), "wood_furniture.png", 0.82, 0.0, ghost)
+		_wardrobe_part(leaf, d_frame, "wardrobe_frame", Color(0.24, 0.15, 0.085), "wood_furniture.png", 0.72, 0.0, ghost)
+		_wardrobe_part(leaf, d_panel, "wardrobe_panel", Color(0.31, 0.2, 0.115), "wood_furniture.png", 0.66, 0.0, ghost)
+		_wardrobe_part(leaf, d_bronze, "wardrobe_bronze", Color(0.2, 0.15, 0.09), "metal_worn.png", 0.6, 0.45, ghost)
 	_wardrobe_part(body, inside, "wardrobe_inside", Color(0.012, 0.009, 0.007), "wood_furniture.png", 1.0, 0.0, ghost)
 	_wardrobe_part(body, carcass, "wardrobe_carcass", Color(0.17, 0.105, 0.062), "wood_furniture.png", 0.82, 0.0, ghost)
 	_wardrobe_part(body, frame, "wardrobe_frame", Color(0.24, 0.15, 0.085), "wood_furniture.png", 0.72, 0.0, ghost)
 	_wardrobe_part(body, panel, "wardrobe_panel", Color(0.31, 0.2, 0.115), "wood_furniture.png", 0.66, 0.0, ghost)
 	_wardrobe_part(body, crown, "wardrobe_crown", Color(0.13, 0.08, 0.048), "wood_furniture.png", 0.76, 0.0, ghost)
-	_wardrobe_part(body, bronze, "wardrobe_bronze", Color(0.2, 0.15, 0.09), "metal_worn.png", 0.6, 0.45, ghost)
 
 
 static func _wbox(size: Vector3, pos: Vector3) -> Array:

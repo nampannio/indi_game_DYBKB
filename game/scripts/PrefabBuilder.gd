@@ -1976,7 +1976,8 @@ static func _build_prefab_raw(type: String, sz: Vector3, color: Color, is_ghost:
 
 				sb.set_script(load("res://scripts/InteractiveStorage.gd"))
 				sb.set("item_label", "шкафчик")
-				sb.set("open_rotation", Vector3(0, 95, 0))
+				# Петля слева: минус распахивает дверцу на себя, плюс уводил её внутрь шкафа
+				sb.set("open_rotation", Vector3(0, -95, 0))
 				sb.set("target_node", door_hinge)
 				sb.set("move_duration", 0.35)
 
