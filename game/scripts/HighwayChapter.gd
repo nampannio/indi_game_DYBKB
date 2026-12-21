@@ -1200,10 +1200,6 @@ func _update_story(pos: Vector3) -> void:
 	if pos.x < -46.0 and absf(pos.z + 225.0) < 4.0 and pos.y < 2.0 and _once("porch"):
 		_say("ИТАН", "Полицейская лента… Дверь не заперта: здесь уже побывала полиция.", 3.6)
 
-	if not _police_bands.is_empty() and absf(pos.x - FRONT_DOOR.x - 0.6) < 0.55 and absf(pos.z - FRONT_DOOR.z) < 1.0 and pos.y < 2.0:
-		_tear_police_tape()
-		_sound_at("res://assets/audio/cutscenes/strap_cut.wav", FRONT_DOOR + Vector3(0.6, 1.2, 0.0), -8.0)
-
 	var inside := pos.x > -71.0 and pos.x < -53.2 and pos.z > -231.0 and pos.z < -219.0
 	# Вошёл, не позвав: Итан всё равно окликает дом (сюжетная реплика не пропадает)
 	if inside and not _done.has("called") and pos.x < -54.5:
@@ -1274,7 +1270,7 @@ func _finish() -> void:
 
 # ─── Глава 1: дом ─────────────────────────────────────────────────────────────
 
-var _police_bands: Array[MeshInstance3D] = []
+
 
 
 func _wall_writing(what: String, at: Vector3, tilt: float, px: float, col: Color) -> Label3D:
@@ -1291,24 +1287,22 @@ func _wall_writing(what: String, at: Vector3, tilt: float, px: float, col: Color
 	return l
 
 
-# Итан проходит сквозь ленту: она рвётся, на косяках остаются висеть обрывки
-func _tear_police_tape() -> void:
-	if _police_bands.is_empty():
-		return
-	var mat: Material = (_police_bands[0].mesh as BoxMesh).material
-	for band in _police_bands:
-		band.queue_free()
-	_police_bands.clear()
-	for k in [[-0.74, 1.62, 0.62, 7.0], [0.74, 1.66, 0.46, -10.0], [0.76, 0.98, 0.38, -5.0]]:
-		var scrap := MeshInstance3D.new()
-		scrap.name = "TapeScrap"
-		var mesh := BoxMesh.new()
-		mesh.size = Vector3(0.006, float(k[2]), 0.075)
-		mesh.material = mat
-		scrap.mesh = mesh
-		add_child(scrap)
-		scrap.global_position = FRONT_DOOR + Vector3(0.6, float(k[1]) - float(k[2]) * 0.5, float(k[0]))
-		scrap.rotation_degrees = Vector3(float(k[3]), 0.0, 0.0)
+const TAPE_Y := 0.264   # верх досок крыльца 0.40, рисунок досок чуть выше
+
+
+# Полоса вдоль Z, слегка волнистая: лежит на полу и местами приподнята
+func _tape_mesh(length: float, width: float) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var n := 28
+	var at := func(i: int, side: float) -> Vector3:
+		var z := (float(i) / n - 0.5) * length
+		return Vector3(side * width * 0.5 + 0.025 * sin(z * 4.0), 0.008 + 0.008 * sin(z * 9.0 + side * 0.7), z)
+	for i in n:
+		for v: Vector3 in [at.call(i, -1.0), at.call(i, 1.0), at.call(i + 1, 1.0), at.call(i, -1.0), at.call(i + 1, 1.0), at.call(i + 1, -1.0)]:
+			st.add_vertex(v)
+	st.generate_normals()
+	return st.commit()
 
 
 # Полицейская лента на входе, правила бабушки рукой отца, улики в комнате отца
@@ -1317,29 +1311,26 @@ func _build_chapter_props() -> void:
 	tape.albedo_color = Color(0.86, 0.72, 0.08)
 	tape.roughness = 0.6
 	tape.cull_mode = BaseMaterial3D.CULL_DISABLED
-	# Две ленты крест-накрест и одна поперёк проёма, снаружи двери
-	for k in [[1.32, 27.0], [1.32, -27.0], [0.98, 0.0]]:
+	# Полиция уже ушла, дверь приоткрыта: сорванная лента лежит на крыльце
+	# (натянутая висела в воздухе перед открытой дверью)
+	for k in [[1.2, -1.2, 1.5, 24.0], [0.8, 1.0, 0.9, -38.0], [1.75, -0.1, 0.6, 71.0]]:
 		var band := MeshInstance3D.new()
-		var mesh := BoxMesh.new()
-		mesh.size = Vector3(0.006, 0.075, 1.6)
-		mesh.material = tape
-		band.mesh = mesh
+		band.name = "PoliceTape"
+		band.mesh = _tape_mesh(float(k[2]), 0.075)
+		band.material_override = tape
 		add_child(band)
-		band.global_position = FRONT_DOOR + Vector3(0.6, float(k[0]), 0.0)
-		band.rotation_degrees = Vector3(float(k[1]), 0.0, 0.0)
-		var text := Label3D.new()
-		text.text = "ПОЛИЦИЯ · НЕ ВХОДИТЬ"
-		text.font_size = 28
-		text.pixel_size = 0.0016
-		text.modulate = Color(0.05, 0.04, 0.02)
-		text.outline_size = 0
-		text.position = Vector3(0.006, 0.0, 0.0)
-		text.rotation_degrees.y = 90.0
-		band.add_child(text)
-		_police_bands.append(band)
-	# После главы 1 лента уже порвана
-	if _basement_mode:
-		_tear_police_tape()
+		band.global_position = FRONT_DOOR + Vector3(float(k[0]), TAPE_Y, float(k[1]))
+		band.rotation_degrees.y = float(k[3])
+		if float(k[2]) > 1.0:
+			var text := Label3D.new()
+			text.text = "ПОЛИЦИЯ · НЕ ВХОДИТЬ"
+			text.font_size = 28
+			text.pixel_size = 0.0016
+			text.modulate = Color(0.05, 0.04, 0.02)
+			text.outline_size = 0
+			text.position = Vector3(0.0, 0.022, 0.0)
+			text.rotation_degrees = Vector3(-90.0, 90.0, 0.0)
+			band.add_child(text)
 	# Правила на стене у входа: тот же текст, что у бабушки на заправке
 	var rules := Label3D.new()
 	rules.text = RULES
@@ -1804,6 +1795,9 @@ func _on_caught() -> void:
 	if door and door.get("is_open") == true and door.has_method("interact"):
 		door.call("interact", null)
 	_black.color.a = 1.0
+	# Нашли в шкафу: выйти из укрытия, иначе ходьба и столкновения остаются выключены
+	if _is_hidden():
+		_player.call("exit_hiding")
 	_player.global_position = SAM_WARDROBE + Vector3(1.4, 0.1, 0.4)
 	_player.velocity = Vector3.ZERO
 	_player.set("is_in_cutscene", false)

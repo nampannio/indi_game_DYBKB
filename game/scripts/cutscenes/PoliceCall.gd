@@ -50,11 +50,11 @@ func build() -> void:
 	ethan.rotation_degrees = Vector3(0, 180, 0)
 	CutsceneCast.pose(ethan, _phone_pose())
 	var held := BoneAttachment3D.new()
-	held.bone_name = "handR"
+	held.bone_name = "head"   # трубка прижата к уху, рука её придерживает
 	ethan.skeleton.add_child(held)
 	var ph2 := CutsceneKit.phone(held)
-	ph2.root.position = Vector3(0.0, 0.04, 0.02)
-	ph2.root.rotation_degrees = Vector3(0, 90, 90)
+	ph2.root.position = Vector3(0.1, 0.012, 0.018)
+	ph2.root.rotation_degrees = Vector3(0, -90, 25)
 	ph2.light.visible = false
 	ethan.visible = false
 	# Телефон в руке от первого лица: идёт разговор с неизвестным номером
@@ -77,10 +77,11 @@ func build() -> void:
 
 func _phone_pose() -> Dictionary:
 	return CutsceneCast.with(CutsceneCast.sit_table(), {
-		"hips_pos": Vector3(0, -0.52, 0.02),
+		"hips_pos": Vector3(0, -0.44, 0.02),
 		"spineA": Vector3(-0.12, 0, 0), "chest": Vector3(-0.04, 0, 0), "neck": Vector3(0.12, 0, 0), "head": Vector3(0.18, 0.12, 0),
 		"shL": Vector3(-0.35, 0, -0.1), "elL": Vector3(-0.9, 0, 0),
-		"shR": Vector3(-0.55, -0.2, 0.55), "elR": Vector3(-2.35, 0, 0), "wrR": Vector3(0.2, 0, 0),
+		# Рука подобрана скриптом scratch/pose_solve: ладонь у щеки, локоть вниз
+		"shR": Vector3(-1.83, -0.47, 0.16), "elR": Vector3(-2.40, 0.00, 0.00), "wrR": Vector3(0.50, 0.72, 0.40),
 	})
 
 

@@ -53,6 +53,37 @@ func _start() -> void:
 		t += 0.1
 	if breathe:
 		check(ch._caught, "Дышал: нашло")
+		t = 0.0
+		while p.get("is_in_cutscene") == true and t < 15.0:
+			await wait(0.1)
+			t += 0.1
+		check(p.get("is_hiding") != true and not p.col_node.disabled, "После поимки вышел из шкафа, столкновения включены")
+		var from: Vector3 = p.global_position
+		Input.action_press("move_back")
+		Input.action_press("move_right")
+		await wait(1.0)
+		Input.action_release("move_back")
+		Input.action_release("move_right")
+		var gone: float = Vector2(p.global_position.x - from.x, p.global_position.z - from.z).length()
+		check(gone > 0.3 and absf(p.global_position.y - from.y) < 0.6, "После поимки можно ходить (%.2f м)" % gone)
+		# Вторая попытка целиком
+		t = 0.0
+		while p.get("is_in_cutscene") != true and t < 6.0:
+			await wait(0.1)
+			t += 0.1
+		while p.get("is_in_cutscene") == true:
+			await wait(0.1)
+		p.call("enter_hiding", w)
+		check(p.get("is_hiding") == true, "Со второго раза снова спрятался")
+		while not ch._hide_watch and t < 40.0:
+			await wait(0.1)
+			t += 0.1
+		Input.action_press("hold_breath")
+		while not ch._caught and not ch._done.has("creature_gone") and t < 60.0:
+			await wait(0.1)
+			t += 0.1
+		check(ch._done.has("creature_gone") and not ch._caught, "Со второго раза задержал дыхание: ушло")
+		p.call("exit_hiding")
 	else:
 		check(ch._done.has("creature_gone") and not ch._caught, "Не дышал: ушло")
 		check(p.get("is_hiding") == true, "Воздуха хватило, из шкафа не вывалился")

@@ -25,8 +25,8 @@ void fragment() {
 		float speed = 0.15 + rnd * 0.25;
 		vec2 f = fract(g + vec2(0.0, TIME * speed * (rnd > 0.75 ? 1.0 : 0.05)));
 		float d = length((f - vec2(0.5, 0.5)) * vec2(1.0, 0.7));
-		a += smoothstep(0.18, 0.08, d) * step(0.45, rnd);
-		a += smoothstep(0.03, 0.0, abs(f.x - 0.5)) * step(0.88, rnd) * 0.4;
+		a += smoothstep(0.1, 0.03, d) * step(0.72, rnd) * 0.7;
+		a += smoothstep(0.02, 0.0, abs(f.x - 0.5)) * step(0.88, rnd) * 0.25;
 	}
 	ALBEDO = vec3(0.14, 0.16, 0.22);
 	ALPHA = clamp(0.02 + a * 0.22, 0.0, 0.4);
@@ -46,11 +46,11 @@ void fragment() {
 		float col = floor(g.x);
 		float r = h(vec2(col, fk + 1.0));
 		float y = fract(g.y - TIME * (3.0 + r * 2.3) + r * 10.0);
-		float line = smoothstep(0.3, 0.05, abs(fract(g.x) - 0.5));
-		a += line * smoothstep(0.62, 1.0, y) * step(0.3, r);
+		float line = smoothstep(0.13, 0.0, abs(fract(g.x) - 0.5));
+		a += line * smoothstep(0.35, 0.85, y) * smoothstep(1.0, 0.92, y) * step(0.4, r);
 	}
 	ALBEDO = vec3(0.2, 0.23, 0.3);
-	ALPHA = clamp(a * 0.3, 0.0, 0.4);
+	ALPHA = clamp(a * 0.16, 0.0, 0.2);
 }
 """
 
