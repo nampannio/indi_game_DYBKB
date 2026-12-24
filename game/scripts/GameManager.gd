@@ -274,6 +274,11 @@ func _process_director_ai(delta: float) -> void:
 			var offset = Vector3(randf_range(-7.0, 7.0), 0, randf_range(-7.0, 7.0))
 			enemy_ref.call("on_noise_heard", p_pos + offset, 50.0)
 
+# Инструменты разработчика (7 — редактор, F1/F2 — отладка, ~ — консоль, 3 — отчёт ИИ):
+# есть в Godot и в отладочном экспорте, в сборке для игроков их нет.
+func dev_tools_enabled() -> bool:
+	return OS.is_debug_build()
+
 func _ready() -> void:
 	_setup_gamepad_input_map()
 	load_settings()
@@ -372,7 +377,7 @@ func _setup_gamepad_input_map() -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
-		if event.keycode == KEY_7:
+		if event.keycode == KEY_7 and dev_tools_enabled():
 			var cur_scene = get_tree().current_scene
 			if cur_scene and cur_scene.name != "DebugEditor":
 				get_tree().change_scene_to_file("res://scenes/DebugEditor.tscn")

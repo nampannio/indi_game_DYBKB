@@ -67,7 +67,7 @@ func _process(delta: float) -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
-		if event.keycode == KEY_7:
+		if event.keycode == KEY_7 and GameManager.dev_tools_enabled():
 			get_tree().change_scene_to_file('res://scenes/DebugEditor.tscn')
 		elif event.keycode == KEY_ESCAPE and escaped:
 			get_tree().change_scene_to_file('res://scenes/Menu.tscn')

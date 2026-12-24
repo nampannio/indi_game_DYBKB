@@ -7,6 +7,8 @@ var sample_timer: float = 0.0
 var tracked_enemy_id: int = 0
 
 func _ready() -> void:
+	# В сборке для игроков «3» — это ячейка инвентаря, а не отчёт
+	set_process_input(GameManager.dev_tools_enabled())
 	GameManager.noise_made.connect(_on_noise)
 	GameManager.pain_triggered.connect(_on_pain)
 

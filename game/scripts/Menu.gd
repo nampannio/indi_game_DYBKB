@@ -3,9 +3,10 @@ extends Node3D
 const TextureHelper = preload("res://scripts/TextureHelper.gd")
 
 # При каждом выпуске новой сборки увеличить GAME_BUILD и число в файле VERSION
-const GAME_BUILD: int = 11
-const VERSION_URL: String = "https://raw.githubusercontent.com/kuraa008/indi_game_DYBKB/main/VERSION"
-const DOWNLOAD_URL: String = "https://github.com/kuraa008/indi_game_DYBKB/raw/main/game/release.zip"
+const GAME_BUILD: int = 12
+const VERSION_URL: String = "https://raw.githubusercontent.com/nampannio/indi_game_DYBKB/main/VERSION"
+# Всегда ведёт на файл release.zip из последнего выпуска на GitHub Releases
+const DOWNLOAD_URL: String = "https://github.com/nampannio/indi_game_DYBKB/releases/latest/download/release.zip"
 
 # ══════════════════════════════════════════════════════════════════════════════
 #  Menu.gd — Главное меню: ночная дорога в тумане на старой кассете
@@ -765,7 +766,7 @@ func _is_key(event: InputEvent, keycode: Key) -> bool:
 	return event is InputEventKey and event.pressed and event.keycode == keycode
 
 func _input(event: InputEvent) -> void:
-	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_7:
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_7 and GameManager.dev_tools_enabled():
 		get_tree().change_scene_to_file("res://scenes/DebugEditor.tscn")
 		return
 

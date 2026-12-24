@@ -28,6 +28,7 @@ func _ready() -> void:
 	_build_ui()
 	_setup_3d_renderer()
 	visible = false
+	set_process_unhandled_input(GameManager.dev_tools_enabled())
 
 func _build_ui() -> void:
 	root_panel = PanelContainer.new()
