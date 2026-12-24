@@ -12,6 +12,10 @@ func check(value: bool, message: String) -> void:
 		failures += 1
 
 
+func has_torch_slot() -> bool:
+	return GameManager.get_backpack_items().any(func(it): return str(it.get("id", "")) == "flashlight")
+
+
 func wait(seconds: float) -> void:
 	await get_tree().create_timer(seconds).timeout
 
@@ -103,6 +107,10 @@ func _start() -> void:
 	ch.creature.stop()
 	ch.creature.opening_done = true
 	await wait(0.5)
+	check(not has_torch_slot(), "Разбитого фонарика нет в ячейках")
+	player.call("_press_flashlight_key")
+	await wait(0.2)
+	check(player.get("flashlight_on") != true, "[F] не включает разбитый фонарик")
 	check(ch._lamp_lights.size() > 0, "Лампочка найдена на карте")
 	check(ch._lamp_lights.all(func(l): return not l.visible), "Лампа выключена")
 	check(ch._jar_nodes.size() >= 12 and ch.jars_left == ch._jar_nodes.size(), "Банки найдены: %d" % ch.jars_left)
@@ -260,6 +268,7 @@ func _start() -> void:
 		waited += 0.5
 	print("tunnel took ", waited)
 	check(player.global_position.y > -1.0, "После лаза Итан во дворе")
+	check(has_torch_slot() and player.get("flashlight_on") == true, "Глава 3: свет снова есть")
 
 	print("BASEMENT FAILURES: %d" % failures)
 	get_tree().quit()

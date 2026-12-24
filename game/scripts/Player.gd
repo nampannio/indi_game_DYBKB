@@ -1640,7 +1640,7 @@ func _update_flashlight(_delta: float) -> void:
 func _press_flashlight_key() -> void:
 	if not GameManager.has_flashlight:
 		if GameManager.ui_ref and GameManager.ui_ref.has_method("show_hint"):
-			GameManager.ui_ref.call("show_hint", "Фонарика нет", 1.6)
+			GameManager.ui_ref.call("show_hint", "Фонарик разбит" if GameManager.flashlight_broken else "Фонарика нет", 1.6)
 		return
 	if not GameManager.flashlight_out:
 		GameManager.set_flashlight_out(true)

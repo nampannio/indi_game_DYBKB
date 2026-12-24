@@ -114,6 +114,8 @@ func _begin() -> void:
 		await get_tree().process_frame
 	_player = GameManager.player_ref
 	_camera = _player.get("camera")
+	# По сюжету разбит: ни в руке, ни в ячейках. Вернётся в _finish_basement
+	GameManager.take_flashlight_away(true)
 	_force_flashlight_off()
 	_index_objects()
 	_remove_map_notes()
@@ -635,6 +637,7 @@ func _finish_basement() -> void:
 	if is_instance_valid(_layer):
 		_layer.visible = false
 	_show_flashlight_model(true)
+	GameManager.give_flashlight(true)
 	# Глава 3 начинается во дворе, там, где кончился лаз
 	get_parent().add_child(preload("res://scripts/HouseChapter3.gd").new())
 
@@ -675,7 +678,6 @@ func _process(delta: float) -> void:
 		if Input.get_mouse_mode() != Input.MOUSE_MODE_VISIBLE:
 			Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
 		return
-	_keep_flashlight_broken()
 	if is_instance_valid(_candle_flame):
 		_update_candle()
 	_check_wardrobe_note()
@@ -705,13 +707,6 @@ func _restore_fog() -> void:
 		world.environment.fog_enabled = true
 		world.environment.ambient_light_color = Color(0.03, 0.04, 0.08)
 		world.environment.ambient_light_energy = 0.28
-
-
-func _keep_flashlight_broken() -> void:
-	if _player.get("flashlight_on") != true:
-		return
-	_force_flashlight_off()
-	_say("Разбит…", 1.4)
 
 
 func _force_flashlight_off() -> void:

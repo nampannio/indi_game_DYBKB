@@ -118,6 +118,7 @@ var stored_props:       Array[Dictionary] = []
 # ──────────────────────────────────────────────
 var has_flashlight:  bool = true
 var flashlight_out:  bool = true
+var flashlight_broken: bool = false   # глава 2: разбит, в ячейках его нет
 
 # ──────────────────────────────────────────────
 #  Батарейки для фонарика
@@ -883,11 +884,13 @@ func give_flashlight(take_out: bool = true) -> void:
 	if not has_flashlight and active_item_index >= 0:
 		active_item_index += 1   # фонарик встаёт в первый слот, остальное сдвигается
 	has_flashlight = true
+	flashlight_broken = false
 	emit_signal("inventory_changed")
 	set_flashlight_out(take_out)
 
 
-func take_flashlight_away() -> void:
+func take_flashlight_away(broken: bool = false) -> void:
+	flashlight_broken = broken
 	if has_flashlight and active_item_index > 0:
 		active_item_index -= 1
 	has_flashlight = false
