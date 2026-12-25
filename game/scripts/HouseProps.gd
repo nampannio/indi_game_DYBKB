@@ -511,7 +511,7 @@ func _build_clock() -> void:
 	# Передняя панель: циферблат с римскими метками, стрелки, крышечка
 	var face := _part("Face", Vector3(0, -0.01, d * 0.5 + 0.001), Vector3.ZERO, clock)
 	_cy(0.084, 0.084, 0.01, Vector3.ZERO, Color(0.08, 0.06, 0.04), Vector3(90, 0, 0), 28)
-	_cy(0.075, 0.075, 0.006, Vector3(0, 0, 0.006), Color(0.64, 0.58, 0.44), Vector3(90, 0, 0), 28)
+	_cy(0.075, 0.075, 0.006, Vector3(0, 0, 0.006), Color(0.3, 0.26, 0.19), Vector3(90, 0, 0), 28)
 	for i in range(12):
 		var a := deg_to_rad(float(i) * 30.0)
 		_bx(Vector3(0.006 if i % 3 != 0 else 0.009, 0.016 if i % 3 != 0 else 0.022, 0.002), Vector3(sin(a) * 0.058, cos(a) * 0.058, 0.01), Color(0.09, 0.07, 0.05), Vector3(0, 0, -float(i) * 30.0))

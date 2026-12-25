@@ -2411,7 +2411,7 @@ func _build_overlay() -> void:
 	rec_dot = _corner_label("● REC", Color(1.0, 0.26, 0.2), 0.05, 0.05, 0.4, HORIZONTAL_ALIGNMENT_LEFT)
 	rec_box.add_child(rec_dot)
 	rec_box.add_child(_corner_label("ЛЕСНАЯ КАМЕРА 04", tape_col, 0.5, 0.05, 0.95, HORIZONTAL_ALIGNMENT_RIGHT))
-	date_label = _corner_label("14.10.1994", tape_col, 0.05, 0.88, 0.5, HORIZONTAL_ALIGNMENT_LEFT)
+	date_label = _corner_label("14.10.2023", tape_col, 0.05, 0.88, 0.5, HORIZONTAL_ALIGNMENT_LEFT)
 	rec_box.add_child(date_label)
 	time_label = _corner_label("02:13:07", tape_col, 0.5, 0.88, 0.95, HORIZONTAL_ALIGNMENT_RIGHT)
 	rec_box.add_child(time_label)
@@ -2532,7 +2532,7 @@ func _update_overlay() -> void:
 	if rec_box.visible:
 		rec_dot.modulate.a = 1.0 if fmod(_t, 1.0) < 0.6 else 0.15
 		var epi := _epi_t0 >= 0.0
-		date_label.text = "31.10.1994" if epi else "14.10.1994"
+		date_label.text = "04.11.2023" if epi else "14.10.2023"
 		var secs := (_t - _epi_t0 + 84104.0) if epi else (_t + 7987.0)    # 23:21:44 и 02:13:07
 		time_label.text = "%02d:%02d:%02d" % [int(secs / 3600.0) % 24, int(secs / 60.0) % 60, int(secs) % 60]
 

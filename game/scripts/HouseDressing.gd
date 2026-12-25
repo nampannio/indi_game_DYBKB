@@ -6,12 +6,13 @@ extends "res://scripts/ApartmentKit.gd"
 #   Кухня: две кружки на столе (отец и Сэм), чайник, кастрюля, посуда, сковородки.
 #   Гостиная: плед на диване, газета и очки на столике, рога над диваном, ружьё на стене.
 #   Прихожая: вешалка с куртками отца, сапоги, ключи на комоде.
-#   Комната отца: лампа, стакан воды и таблетки, тапки, фото жены, жёлтые метки полиции.
+#   Комната отца: лампа, стакан воды и таблетки, тапки, фото братьев, жёлтые метки полиции.
 #   Комната Сэма: кровать, фото с фотоловушек на стене, камера и кассеты на столе, рюкзак.
 # Узел стоит внутри дома, чтобы прятаться вместе с остальными внутренностями (HighwayChapter).
 
 const ORIGIN := Vector3(-62.0, 0.0, -225.0)
 const GY := 0.16
+const DRAWING_AT := Vector3(-60.52, 1.5, -230.07)
 const FY := 3.48
 
 const WHITE := Color(0.84, 0.83, 0.78)
@@ -21,6 +22,10 @@ const IRON := Color(0.14, 0.14, 0.15)
 # Метки полиции у кровати отца (в главе 3 кровать отъезжает к -223.25 — туда не ставим)
 const MARKS := [[-67.7, -222.6, "1"], [-66.9, -221.4, "2"], [-67.2, -223.7, "3"]]
 const BRASS := Color(0.55, 0.42, 0.2)
+const HOUSE := "res://assets/textures/house/"
+const PhotoView := preload("res://scripts/PhotoView.gd")
+
+var _shots: Array = []          # снимки над столом Сэма: место и наклон
 
 
 func _ready() -> void:
@@ -38,6 +43,9 @@ func _ready() -> void:
 	_sam_room()
 	_flush(_vmat(0.8), true)
 	_mirror()
+	_hall_clothes()
+	_tub()
+	_prints()
 	_texts()
 	_solids()
 
@@ -55,21 +63,19 @@ func _w(p: Vector3) -> Vector3:
 func _bathroom() -> void:
 	# Ванна на львиных ножках у северной стены
 	_at(Vector3(-69.92, GY, -230.38))
-	_softbox(Vector3(1.66, 0.5, 0.74), _xf(Vector3(0, 0.39, 0)), WHITE, 0.3, 0.0, 0.18)
-	_softbox(Vector3(1.48, 0.1, 0.58), _xf(Vector3(0, 0.61, 0)), Color(0.42, 0.4, 0.34), 0.4)
-	_bx(Vector3(1.4, 0.02, 0.5), Vector3(0, 0.6, 0), Color(0.3, 0.27, 0.2))
 	for fx in [-0.62, 0.62]:
 		for fz in [-0.24, 0.24]:
 			_bl(Vector3(0.06, 0.08, 0.06), Vector3(fx, 0.08, fz), BRASS)
 	_pipe(Vector3(-0.78, 0.6, 0), Vector3(-0.78, 0.86, 0), 0.02, BRASS)
 	_pipe(Vector3(-0.78, 0.86, 0), Vector3(-0.64, 0.86, 0), 0.016, BRASS)
-	# Ржавый потёк под краном
-	_bx(Vector3(0.05, 0.003, 0.18), Vector3(-0.6, 0.615, 0.02), Color(0.45, 0.25, 0.1))
 	# Унитаз с бачком на стене
 	_at(Vector3(-67.6, GY, -230.42))
-	_cy(0.15, 0.12, 0.38, Vector3(0, 0.19, 0.12), WHITE, Vector3.ZERO, 16)
-	_softbox(Vector3(0.38, 0.06, 0.46), _xf(Vector3(0, 0.4, 0.14)), WHITE, 0.45)
-	_bx(Vector3(0.36, 0.03, 0.42), Vector3(0, 0.44, 0.15), Color(0.5, 0.4, 0.3), Vector3(-4, 0, 0))
+	var cz := 0.12
+	_loft([_rg(0.12, 0.2, 0.11, 0.0, 0.0, cz - 0.04), _rg(0.115, 0.195, 0.105, 0.02, 0.0, cz - 0.04), _rg(0.105, 0.18, 0.095, 0.14, 0.0, cz - 0.03),
+		_rg(0.165, 0.235, 0.15, 0.28, 0.0, cz), _rg(0.185, 0.26, 0.17, 0.385, 0.0, cz), _rg(0.18, 0.255, 0.165, 0.4, 0.0, cz), _rg(0.0, 0.0, 0.0, 0.4, 0.0, cz)], WHITE.darkened(0.08))
+	var lid := Color(0.34, 0.24, 0.16)
+	_loft([_rg(0.182, 0.26, 0.17, 0.4, 0.0, cz), _rg(0.192, 0.27, 0.18, 0.414, 0.0, cz), _rg(0.188, 0.266, 0.176, 0.44, 0.0, cz), _rg(0.17, 0.248, 0.16, 0.45, 0.0, cz), _rg(0.0, 0.0, 0.0, 0.452, 0.0, cz)], lid)
+	_softbox(Vector3(0.14, 0.26, 0.1), _xf(Vector3(0, 0.34, -0.2)), WHITE.darkened(0.1), 0.4)
 	_softbox(Vector3(0.44, 0.36, 0.18), _xf(Vector3(0, 0.62, -0.27)), WHITE, 0.4)
 	_bx(Vector3(0.46, 0.03, 0.2), Vector3(0, 0.815, -0.27), WHITE.darkened(0.05))
 	_bx(Vector3(0.06, 0.02, 0.02), Vector3(0.14, 0.76, -0.17), Color(0.6, 0.6, 0.6))
@@ -156,8 +162,7 @@ func _mug(p: Vector3, col: Color, full: bool) -> void:
 func _living() -> void:
 	# Газета, очки и пепельница с трубкой на журнальном столе
 	_at(Vector3(-65.8, GY + 0.55, -222.4), 8.0)
-	_bx(Vector3(0.42, 0.012, 0.3), Vector3(-0.25, 0.006, 0.05), Color(0.78, 0.76, 0.7), Vector3(0, 12, 0))
-	_bx(Vector3(0.36, 0.006, 0.26), Vector3(-0.2, 0.014, 0.0), Color(0.82, 0.8, 0.74), Vector3(0, -6, 0))
+	_bx(Vector3(0.42, 0.01, 0.3), Vector3(-0.25, 0.005, 0.05), Color(0.42, 0.4, 0.36), Vector3(0, 12, 0))
 	_torus(0.004, 0.025, Vector3(0.12, 0.012, 0.1), IRON, Vector3.ZERO)
 	_torus(0.004, 0.025, Vector3(0.18, 0.012, 0.1), IRON, Vector3.ZERO)
 	_cy(0.07, 0.06, 0.03, Vector3(0.35, 0.015, -0.12), Color(0.35, 0.36, 0.38), Vector3.ZERO, 12)
@@ -184,9 +189,14 @@ func _living() -> void:
 	_at(Vector3(-68.2, GY + 1.95, -224.83), -90.0)
 	for dz in [-0.32, 0.32]:
 		_bx(Vector3(0.08, 0.03, 0.03), Vector3(0.04, -0.03, dz), IRON)
-	_bx(Vector3(0.05, 0.035, 0.75), Vector3(0.08, 0.02, -0.18), IRON)
-	_bx(Vector3(0.05, 0.06, 0.5), Vector3(0.08, 0.0, 0.42), Color(0.32, 0.2, 0.12))
-	_bx(Vector3(0.05, 0.12, 0.28), Vector3(0.08, -0.06, 0.62), Color(0.32, 0.2, 0.12), Vector3(-12, 0, 0))
+	var stock := Color(0.17, 0.095, 0.055)
+	_pipe(Vector3(0.08, 0.03, -0.62), Vector3(0.08, 0.03, 0.2), 0.011, IRON)
+	_tube([Vector3(0.08, 0.008, -0.3), Vector3(0.08, 0.008, 0.18)], func(k): return lerpf(0.014, 0.021, k), stock, 8)
+	_softbox(Vector3(0.034, 0.05, 0.2), _xf(Vector3(0.08, 0.022, 0.24)), IRON.lightened(0.05), 0.3)
+	_pipe(Vector3(0.09, 0.03, 0.28), Vector3(0.125, 0.008, 0.29), 0.005, IRON.lightened(0.15))
+	_torus(0.018, 0.023, Vector3(0.08, -0.022, 0.29), IRON, Vector3(0, 0, 90))
+	_tube(_smooth([Vector3(0.08, 0.008, 0.18), Vector3(0.08, 0.0, 0.32), Vector3(0.08, -0.03, 0.42), Vector3(0.08, -0.05, 0.56), Vector3(0.08, -0.06, 0.7)], 5),
+		func(k): return lerpf(0.022, 0.056, smoothstep(0.35, 1.0, k)), stock, 12, 0.42, Vector3.UP)
 	# Корзина с поленьями у кресла
 	_at(Vector3(-70.3, GY, -224.4))
 	_cy(0.24, 0.2, 0.32, Vector3(0, 0.16, 0), Color(0.45, 0.35, 0.2), Vector3.ZERO, 14, false)
@@ -196,7 +206,8 @@ func _living() -> void:
 	for k in range(3):
 		_at(Vector3(-59.17, GY + 1.55 + (k % 2) * 0.3, -221.3 + k * 0.42))
 		_bx(Vector3(0.025, 0.26, 0.2), Vector3.ZERO, DARK_WOOD)
-		_bx(Vector3(0.028, 0.2, 0.15), Vector3(-0.003, 0, 0), Color(0.5, 0.46, 0.4).darkened(0.1 * k))
+		if k == 2:      # Третья рамка пустая: этот снимок отец унёс к себе наверх
+			_bx(Vector3(0.028, 0.2, 0.15), Vector3(-0.001, 0, 0), Color(0.16, 0.13, 0.1))
 
 
 # ── Прихожая (x -59..-53) ──
@@ -207,14 +218,6 @@ func _hall() -> void:
 	_bx(Vector3(0.04, 0.1, 0.9), Vector3(-0.02, 1.75, 0), DARK_WOOD)
 	for dz in [-0.32, 0.0, 0.32]:
 		_bx(Vector3(0.12, 0.025, 0.025), Vector3(-0.08, 1.74, dz), IRON, Vector3(0, 0, -25))
-	_softbox(Vector3(0.18, 0.9, 0.42), _xf(Vector3(-0.13, 1.28, -0.28)), Color(0.24, 0.27, 0.18), 0.45, 0.1)
-	_softbox(Vector3(0.16, 0.8, 0.38), _xf(Vector3(-0.12, 1.32, 0.1), Vector3(0, 0, 3)), Color(0.32, 0.22, 0.15), 0.45, 0.1)
-	_softbox(Vector3(0.2, 0.14, 0.2), _xf(Vector3(-0.12, 1.86, 0.32)), Color(0.3, 0.12, 0.1), 0.55, 0.4)
-	# Резиновые сапоги под вешалкой (дверь открывается внутрь, место у неё свободно)
-	for k in [[-0.1, 0.0], [0.1, 18.0]]:
-		_at(Vector3(-58.55, GY, -220.15 + k[0] * 2.0), 90.0 + k[1])
-		_bx(Vector3(0.11, 0.36, 0.13), Vector3(0, 0.19, 0), Color(0.12, 0.15, 0.1))
-		_bx(Vector3(0.12, 0.08, 0.28), Vector3(0, 0.04, 0.07), Color(0.12, 0.15, 0.1))
 	# Ключи и фонарь на комоде
 	_at(Vector3(-53.5, GY + 0.9, -230.0), 270.0)
 	_cy(0.1, 0.07, 0.04, Vector3(0.2, 0.02, 0), Color(0.42, 0.3, 0.2), Vector3.ZERO, 14)
@@ -239,10 +242,9 @@ func _father_room() -> void:
 	for k in [[-0.08, 6.0], [0.1, -10.0]]:
 		_at(Vector3(-67.95 + k[0], FY, -222.0), k[1])
 		_softbox(Vector3(0.1, 0.06, 0.27), _xf(Vector3(0, 0.03, 0)), Color(0.3, 0.22, 0.17), 0.5)
-	# Фото жены (Марта) на комоде и огарок свечи
+	# Фото братьев на комоде и огарок свечи
 	_at(Vector3(-64.2, FY + 0.9, -224.55))
 	_bx(Vector3(0.2, 0.26, 0.02), Vector3(-0.3, 0.13, 0.05), DARK_WOOD, Vector3(-10, 0, 0))
-	_bx(Vector3(0.15, 0.2, 0.022), Vector3(-0.3, 0.13, 0.053), Color(0.5, 0.45, 0.38), Vector3(-10, 0, 0))
 	_bx(Vector3(0.04, 0.1, 0.06), Vector3(-0.3, 0.05, 0.02), DARK_WOOD)
 	_cy(0.05, 0.05, 0.015, Vector3(0.1, 0.008, 0.05), BRASS, Vector3.ZERO, 12)
 	_cy(0.02, 0.02, 0.06, Vector3(0.1, 0.045, 0.05), Color(0.85, 0.82, 0.7), Vector3.ZERO, 8)
@@ -289,8 +291,7 @@ func _sam_room() -> void:
 		var p := Vector3(-66.85 + k * 0.28 + _rng.randf_range(-0.05, 0.05), FY + 1.55 + _rng.randf_range(-0.22, 0.25), -230.83)
 		pins.append(p)
 		_at(p, 0.0)
-		_bx(Vector3(0.17, 0.12, 0.004), Vector3.ZERO, Color(0.45, 0.48, 0.42).darkened(_rng.randf_range(0.0, 0.4)), Vector3(0, 0, _rng.randf_range(-8, 8)))
-		_bx(Vector3(0.16, 0.025, 0.005), Vector3(0, -0.045, 0.001), Color(0.9, 0.88, 0.8))
+		_shots.append([p, _rng.randf_range(-7, 7)])
 		_bl(Vector3(0.012, 0.012, 0.012), Vector3(0, 0.05, 0.006), Color(0.8, 0.1, 0.08))
 	_base = Transform3D(Basis(), -ORIGIN)
 	for k in range(pins.size() - 1):
@@ -311,6 +312,109 @@ func _sam_room() -> void:
 	_bx(Vector3(0.008, 0.3, 0.6), Vector3(0, -0.2, 0), Color(0.08, 0.16, 0.12))
 	for k in range(4):
 		_bx(Vector3(0.008, 0.22, 0.22), Vector3(0.001, -0.02 + (k % 2) * 0.04, -0.2 + k * 0.13), Color(0.25, 0.3, 0.36), Vector3(45, 0, 0))
+
+
+# ── Снимки, газета и рисунок: печать на бумаге ──
+
+func _print(file: String, part: Rect2, at: Vector3, turn: Vector3, size: Vector2, tone := 0.55) -> void:
+	var p: MeshInstance3D = PhotoView.print_on(self, HOUSE + file, size, part, Color(tone, tone * 0.97, tone * 0.92))
+	p.position = _w(at)
+	p.rotation_degrees = turn
+
+
+func _prints() -> void:
+	# Фотоловушка: семь ночей подряд и записка Сэма
+	for k in range(_shots.size()):
+		@warning_ignore("integer_division")
+		var cell := Rect2(float(k % 4) * 0.25, float(k / 4) * 0.5, 0.25, 0.5)
+		_print("trailcam.webp", cell, _shots[k][0] + Vector3(0, 0, 0.002 + k * 0.0004), Vector3(0, 0, _shots[k][1]), Vector2(0.23, 0.1725), 0.42)
+	_print("trailcam.webp", Rect2(0.75, 0.5, 0.25, 0.5), Vector3(-64.78, FY + 1.42, -230.825), Vector3(0, 0, -5), Vector2(0.15, 0.1125), 0.28)
+	# Рамки в гостиной и на комоде отца
+	for k in range(2):
+		_print("home_photos.webp", Rect2(k / 3.0, 0, 1.0 / 3.0, 1), Vector3(-59.185, GY + 1.55 + (k % 2) * 0.3, -221.3 + k * 0.42), Vector3(0, -90, 0), Vector2(0.16, 0.213), 0.3)
+	_print("home_photos.webp", Rect2(2.0 / 3.0, 0, 1.0 / 3.0, 1), Vector3(-64.5, FY + 1.03, -224.488), Vector3(-10, 0, 0), Vector2(0.16, 0.213), 0.3)
+	# Газета на столике и рисунок на холодильнике
+	_print("newspaper.webp", Rect2(0, 0, 1, 1), Vector3(-66.0, GY + 0.566, -222.36), Vector3(-90, 4, 0), Vector2(0.42, 0.3), 0.27)
+	_print("kid_drawing.webp", Rect2(0, 0, 1, 1), DRAWING_AT, Vector3(0, 0, 2.5), Vector2(0.32, 0.24), 0.5)
+
+
+# ── Ванна на ножках: катаный борт, глубокая чаша, ржавчина у слива ──
+
+func _tub() -> void:
+	_at(Vector3(-69.92, GY, -230.38))
+	var hx := 0.83
+	var hz := 0.37
+	var tone := [0.16, 0.12, 0.06, 0.02, 0.0, 0.0, 0.0, 0.05, 0.16, 0.3, 0.42, 0.5, 0.5]
+	var colors := []
+	for k in range(tone.size()):
+		colors.append(WHITE.darkened(tone[k]).lerp(Color(0.4, 0.26, 0.13), 0.5 if k > 10 else 0.0))
+	_loft([_rg(hx - 0.34, hz - 0.2, 0.17, 0.12), _rg(hx - 0.2, hz - 0.11, 0.24, 0.17), _rg(hx - 0.11, hz - 0.06, 0.3, 0.34), _rg(hx - 0.06, hz - 0.035, 0.32, 0.56),
+		_rg(hx - 0.005, hz - 0.005, 0.36, 0.6), _rg(hx, hz, 0.37, 0.622), _rg(hx - 0.03, hz - 0.03, 0.34, 0.64), _rg(hx - 0.075, hz - 0.06, 0.31, 0.62),
+		_rg(hx - 0.1, hz - 0.08, 0.29, 0.5), _rg(hx - 0.17, hz - 0.12, 0.25, 0.3), _rg(hx - 0.27, hz - 0.18, 0.18, 0.21), _rg(hx - 0.4, hz - 0.26, 0.1, 0.19), _rg(0, 0, 0, 0.187)], WHITE, Transform3D.IDENTITY, 8, colors)
+	_flush(_vmat(0.24), true)
+
+
+# ── Одежда отца в прихожей: рабочая куртка, дождевик, шляпа и резиновые сапоги ──
+# Своя система: стена — плоскость z = 0, вещи висят в сторону +Z
+
+func _hall_clothes() -> void:
+	var wall := Transform3D(Basis(Vector3.UP, deg_to_rad(90.0)), Vector3(-58.85, GY, -220.15) - ORIGIN)
+	_coat(wall, Vector3(0.28, 1.7, 0.05), 0.86, Color(0.1, 0.07, 0.042), Color(0.05, 0.034, 0.024), 1.0)
+	_coat(wall, Vector3(-0.1, 1.7, 0.05), 1.02, Color(0.058, 0.068, 0.045), Color(0.045, 0.055, 0.036), 4.0)
+	_flush(_vmat(0.88, 0.0, true, "fabric"), true)
+	# Шляпа: надета тульёй на крючок
+	var felt := Color(0.07, 0.052, 0.04)
+	var hat := wall * _xf(Vector3(-0.34, 1.7, 0.1), Vector3(76, 0, 8))
+	_loft([_rg(0.165, 0.18, 0.18, 0.012), _rg(0.168, 0.183, 0.183, 0.017), _rg(0.12, 0.135, 0.13, 0.012), _rg(0.094, 0.112, 0.1, 0.02), _rg(0.092, 0.11, 0.1, 0.05),
+		_rg(0.083, 0.1, 0.09, 0.1), _rg(0.06, 0.08, 0.06, 0.125), _rg(0.02, 0.05, 0.02, 0.112), _rg(0, 0, 0, 0.108)], felt, hat, 7)
+	_loft([_rg(0.0955, 0.1135, 0.102, 0.022), _rg(0.0945, 0.1125, 0.102, 0.044)], felt.darkened(0.6), hat, 7)
+	_flush(_vmat(0.95, 0.0, true, "fabric"), true)
+	# Сапоги: голенище, подъём и подошва
+	var rubber := Color(0.07, 0.085, 0.065)
+	for k in [[-0.3, 6.0, 0.0], [-0.14, -9.0, 0.03]]:
+		var boot := wall * _xf(Vector3(k[0], 0.0, 0.17 + k[2]), Vector3(0, k[1], 0))
+		_loft([_rg(0.05, 0.142, 0.05, 0.0, 0, 0.04), _rg(0.053, 0.146, 0.052, 0.012, 0, 0.04), _rg(0.05, 0.14, 0.05, 0.03, 0, 0.04), _rg(0.048, 0.132, 0.048, 0.06, 0, 0.034),
+			_rg(0.047, 0.105, 0.047, 0.095, 0, 0.008), _rg(0.047, 0.076, 0.047, 0.13, 0, -0.022), _rg(0.05, 0.066, 0.05, 0.19, 0, -0.03), _rg(0.058, 0.068, 0.058, 0.28, 0, -0.028),
+			_rg(0.06, 0.07, 0.06, 0.345, 0, -0.026), _rg(0.064, 0.074, 0.064, 0.35, 0, -0.026), _rg(0.063, 0.073, 0.063, 0.366, 0, -0.026), _rg(0.055, 0.065, 0.055, 0.364, 0, -0.026), _rg(0.05, 0.06, 0.05, 0.2, 0, -0.028), _rg(0, 0, 0, 0.19, 0, -0.028)],
+			rubber, boot, 6, [rubber.darkened(0.6), rubber.darkened(0.6), rubber.darkened(0.3), rubber, rubber, rubber, rubber, rubber, rubber, rubber.lightened(0.05), rubber.lightened(0.05), rubber.darkened(0.5), rubber.darkened(0.9), rubber.darkened(0.9)])
+	_flush(_vmat(0.42))
+
+
+# Куртка на крючке: плечи обвисли от петли, полы в складках, рукава висят вдоль тела
+func _coat(wall: Transform3D, hook: Vector3, length: float, col: Color, collar: Color, seed_v: float) -> void:
+	var wide := [[0.0, 0.05], [0.04, 0.075], [0.1, 0.14], [0.18, 0.185], [0.35, 0.19], [0.7, 0.2], [1.1, 0.215]]
+	var deep := [[0.0, 0.05], [0.1, 0.075], [0.25, 0.095], [0.6, 0.1], [1.1, 0.09]]
+	var at := func(s: float, t: float) -> Array:
+		var hw: float = _table(wide, t)
+		var u := s * hw
+		var edge := pow(maxf(0.0, 1.0 - s * s), 0.42)
+		var fall := smoothstep(0.08, 0.45, t)
+		var fold := sin(atan2(u, t + 0.09) * 13.0 + seed_v) * smoothstep(0.0, 0.2, t) * (1.0 - 0.45 * t)
+		var drape := sin(s * 9.0 + seed_v * 2.0 + 1.4 * sin(t * 5.0)) * fall
+		var h: float = _table(deep, t) * edge + (0.011 * fold + 0.012 * drape) * edge
+		# Планка: правая пола лежит поверх левой
+		h += 0.007 * smoothstep(0.0, 0.012, u + 0.02) * edge
+		var hem := 0.014 * sin(s * 5.0 + seed_v) * smoothstep(length - 0.2, length, t)
+		var shade := 0.3 * (0.5 - 0.5 * (0.5 * fold + 0.5 * drape)) + 0.3 * (1.0 - edge) + 0.35 * exp(-pow((u + 0.016) / 0.006, 2.0))
+		return [hook + Vector3(u, -t - hem, h - 0.045), col.darkened(clampf(shade, 0.0, 0.75))]
+	var nu := 44
+	var nv := 48
+	_surface(nu, nv, func(i: int, j: int) -> Array: return at.call(float(i) / nu * 2.0 - 1.0, float(j) / nv * length), wall)
+	for s: float in [-1.0, 1.0]:
+		var pts := []
+		for q in [[0.1, 0.1, 0.03], [0.165, 0.16, 0.035], [0.2, 0.28, 0.04], [0.205, 0.44, 0.045], [0.198, 0.6, 0.06], [0.19, 0.68, 0.066]]:
+			pts.append(wall * (hook + Vector3(s * q[0], -float(q[1]), q[2])))
+		_tube(_smooth(pts, 6), func(k): return lerpf(0.05, 0.043, k) * (1.0 + 0.05 * sin(k * 31.0 + seed_v)) * minf(1.0, 0.6 + k * 2.0),
+			func(k): return col.darkened(0.12 + 0.12 * sin(k * 31.0 + seed_v) + (0.5 if k > 0.985 else 0.0)), 12, 0.8, wall.basis.z)
+		# Воротник и карман с клапаном
+		_tube([wall * (hook + Vector3(s * 0.066, -0.01, 0.0)), wall * (hook + Vector3(s * 0.06, -0.05, 0.05)), wall * (hook + Vector3(s * 0.022, -0.13, 0.068))], func(k): return lerpf(0.028, 0.022, k), collar, 8, 0.4, wall.basis.z)
+		var p: Vector3 = at.call(s * 0.55, length * 0.62)[0]
+		_softbox(Vector3(0.12, 0.05, 0.014), wall * _xf(p + Vector3(0, 0, 0.004), Vector3(0, s * 22.0, 0)), col.darkened(0.3), 0.3)
+	for k in range(5):
+		var b: Vector3 = at.call(0.03, 0.16 + k * (length - 0.3) / 4.5)[0]
+		_base = wall
+		_cy(0.009, 0.009, 0.005, b + Vector3(0, 0, 0.003), collar.darkened(0.4), Vector3(90, 0, 0), 10)
+		_base = Transform3D.IDENTITY
 
 
 func _texts() -> void:

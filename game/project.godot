@@ -15,7 +15,7 @@ compatibility/default_parent_skeleton_in_mesh_instance_3d=true
 [application]
 
 config/name="Escape in Skinwalker"
-config/description="Low-poly horror. Find the crowbar and key. Don't breathe."
+config/description="Хоррор от первого лица на старой плёнке. Не останавливайся, не отзывайся, не оборачивайся."
 run/main_scene="uid://cmenusw11"
 config/features=PackedStringArray("4.7", "Forward Plus")
 config/icon="res://icon.svg"

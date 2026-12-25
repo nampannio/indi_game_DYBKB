@@ -1531,6 +1531,9 @@ func _open_front_door() -> void:
 	_spot(Vector3(-63.1, 5.05, -219.35), Vector3(0.45, 0.55, 0.2), "Посмотреть календарь", _on_clue.bind("Календарь. Обведено число… Это день, когда я разбился на дороге."))
 	_spot(Vector3(-63.25, 4.25, -219.62), Vector3(0.3, 0.2, 0.3), "Включить диктофон", _on_tape)
 	_spot(Vector3(-53.45, 1.55, -227.2), Vector3(0.25, 0.8, 1.2), "Прочитать", _on_clue.bind("Это почерк отца… Те же правила, что у бабушки на заправке. Он знал."))
+	_spot(Vector3(-66.0, 5.02, -230.72), Vector3(2.1, 0.75, 0.25), "Рассмотреть снимки", _on_trailcam)
+	_spot(Vector3(-66.0, 0.76, -222.36), Vector3(0.45, 0.12, 0.35), "Прочитать газету", _look_at.bind("newspaper.webp", Rect2(0, 0, 1, 1), "«Чёрный олень снова у дороги. Водителей просят не останавливаться». Отец обвёл это дважды."))
+	_spot(Vector3(-60.52, 1.5, -230.03), Vector3(0.4, 0.32, 0.12), "Рассмотреть рисунок", _on_drawing)
 	# Справа от шкафа, у самой стены: раньше точка была зажата в щели за шкафом, и её не находили
 	_names_spot = _spot(Vector3(-69.75, 4.0, -230.7), Vector3(0.75, 0.9, 0.35), "Присмотреться к углу", _on_names)
 
@@ -1567,6 +1570,36 @@ func _on_photo() -> void:
 		return
 	_on_clue("Семейное фото… Отец, Сэм, я. И ещё кто-то: его лицо зачёркнуто ручкой. Кто это?")
 	_photo_view = PhotoView.open(self, PhotoView.SCRATCHED, maxf(5.0, preload("res://scripts/GameVoice.gd").left() + 1.0))
+
+
+# Лист или снимок у глаз вместе с репликой
+func _look_at(file: String, part: Rect2, text: String) -> void:
+	if is_instance_valid(_photo_view):
+		_photo_view.call("lower")
+		return
+	_on_clue(text)
+	_photo_view = PhotoView.open(self, PhotoView.HOUSE + file, 5.0, part)
+
+
+# Стена Сэма: отец к октябрю уже не вставал, а камера сняла его в лесу
+func _on_trailcam() -> void:
+	if is_instance_valid(_photo_view):
+		_photo_view.call("lower")
+		return
+	_look_at("trailcam.webp", Rect2(0.5, 0.0, 0.25, 0.5), "Снимки с камеры 04. Олень… Снова олень. А здесь он стоит на задних ногах.")
+	var first: Node = _photo_view
+	await get_tree().create_timer(5.6, false).timeout
+	# Опустил снимок раньше и взял другой: второй не навязываем
+	if is_instance_valid(_photo_view) and _photo_view != first:
+		return
+	if is_instance_valid(first):
+		first.queue_free()
+	_photo_view = PhotoView.open(self, PhotoView.HOUSE + "trailcam.webp", 5.0, Rect2(0.25, 0.5, 0.25, 0.5))
+	_say("ИТАН", "И папа. Двенадцатое октября, три часа ночи. Он ведь тогда уже не вставал.", 4.6)
+
+
+func _on_drawing() -> void:
+	_look_at("kid_drawing.webp", Rect2(0, 0, 1, 1), "Мой рисунок. Мне тут семь. Папа, Сэм, я… А кто держит меня за плечо?")
 
 
 func _on_tape() -> void:

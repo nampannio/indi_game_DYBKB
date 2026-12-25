@@ -110,7 +110,7 @@ func _build_screen() -> void:
 	_title.modulate.a = 0.0
 	add_child(_title)
 	_stamp = Label.new()
-	_stamp.text = "ОКТ. 31 1994    23:47"
+	_stamp.text = "НОЯБ. 4 2023    23:47"
 	_stamp.add_theme_font_size_override("font_size", 20)
 	_stamp.add_theme_color_override("font_color", Color(0.9, 0.88, 0.8))
 	_stamp.position = Vector2(30, 52)

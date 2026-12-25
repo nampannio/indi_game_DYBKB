@@ -318,6 +318,94 @@ static func add_blood_wall(parent: Node3D, sz: Vector3) -> void:
 
 # ─── ЦВЕТОК В ГОРШКЕ ─────────────────────────────────────────────────────
 
+# ── Тканый ковёр: низ на y = 0, края прижаты, один угол чуть загнулся, бахрома на коротких сторонах.
+# Узор выбирается по цвету с карты; узкий и длинный ковёр становится дорожкой ──
+static func rug(parent: Node3D, sz: Vector3, color: Color) -> void:
+	var along_z := sz.z > sz.x
+	var size := Vector2(sz.z, sz.x) if along_z else Vector2(sz.x, sz.z)
+	var file := "rug_brown.webp"
+	if size.x > size.y * 1.9:
+		file = "rug_runner.webp"
+	elif color.b > color.r:
+		file = "rug_blue.webp"
+	elif color.r - color.g > 0.1:
+		file = "rug_red.webp"
+	var tone := snappedf(clampf(color.get_luminance() / 0.19, 0.95, 1.8), 0.05)
+	var key := "rug_%.2f_%.2f_%s_%.2f" % [size.x, size.y, file, tone]
+	if not _meshes.has(key):
+		_meshes[key] = _rug_mesh(size, file, tone)
+	var mi := MeshInstance3D.new()
+	mi.mesh = _meshes[key]
+	mi.rotation_degrees.y = 90.0 if along_z else 0.0
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(mi)
+
+
+static func _rug_mesh(size: Vector2, file: String, tone: float) -> ArrayMesh:
+	var noise := FastNoiseLite.new()
+	noise.seed = hash(file) % 1000
+	noise.frequency = 1.1
+	var nx := 30
+	var nz := 20
+	var runner := file == "rug_runner.webp"
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for j in range(nz + 1):
+		for i in range(nx + 1):
+			var u := float(i) / nx
+			var v := float(j) / nz
+			var p := Vector2((u - 0.5) * size.x, (v - 0.5) * size.y)
+			var edge := minf(size.x * 0.5 - absf(p.x), size.y * 0.5 - absf(p.y))
+			var y := 0.003 + 0.009 * smoothstep(0.0, 0.03, edge) + 0.004 * noise.get_noise_2d(p.x, p.y) * smoothstep(0.02, 0.2, edge)
+			var corner := maxf(0.0, 1.0 - (p - Vector2(size.x, size.y) * 0.5).length() / 0.24)
+			y += corner * corner * 0.034
+			# У дорожки рисунок стоит вдоль длинной стороны
+			st.set_uv(Vector2(v, u) if runner else Vector2(u, v))
+			st.add_vertex(Vector3(p.x, y, p.y))
+	for j in range(nz):
+		for i in range(nx):
+			var a := j * (nx + 1) + i
+			for k in [a, a + 1, a + nx + 2, a, a + nx + 2, a + nx + 1]:
+				st.add_index(k)
+	st.generate_normals()
+	var mesh := ArrayMesh.new()
+	st.commit(mesh)
+	var cloth := StandardMaterial3D.new()
+	cloth.albedo_texture = tex(file)
+	cloth.albedo_color = Color(0.62 * tone, 0.59 * tone, 0.55 * tone)
+	cloth.roughness = 1.0
+	cloth.metallic_specular = 0.08
+	cloth.cull_mode = BaseMaterial3D.CULL_DISABLED
+	cloth.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	mesh.surface_set_material(0, cloth)
+	# Бахрома: спутанные нитки, где-то выдранные
+	var rng := RandomNumberGenerator.new()
+	rng.seed = noise.seed
+	var fr := SurfaceTool.new()
+	fr.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for side in [-1.0, 1.0]:
+		var z := -size.y * 0.5 + 0.01
+		while z < size.y * 0.5 - 0.01:
+			if rng.randf() > 0.12:
+				var from := Vector3(side * (size.x * 0.5 - 0.004), 0.005, z)
+				var to := from + Vector3(side * rng.randf_range(0.035, 0.062), -0.0035, rng.randf_range(-0.014, 0.014))
+				var w := Vector3(0, 0, 0.0032)
+				fr.set_color(Color(0.36, 0.32, 0.25).darkened(rng.randf_range(0.0, 0.35)))
+				fr.set_normal(Vector3.UP)
+				for q in ([from - w, to - w, to + w, from - w, to + w, from + w] if side < 0.0 else [from - w, to + w, to - w, from - w, from + w, to + w]):
+					fr.add_vertex(q)
+			z += 0.0125
+	fr.commit(mesh)
+	var thread := StandardMaterial3D.new()
+	thread.vertex_color_use_as_albedo = true
+	thread.vertex_color_is_srgb = true
+	thread.roughness = 1.0
+	thread.metallic_specular = 0.05
+	thread.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mesh.surface_set_material(1, thread)
+	return mesh
+
+
 static func potted_plant(parent: Node3D, sz: Vector3, dry: bool) -> void:
 	var key := "plant_%.2f_%.2f_%s" % [sz.x, sz.y, dry]
 	if not _meshes.has(key):

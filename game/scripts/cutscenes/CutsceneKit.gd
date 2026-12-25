@@ -247,7 +247,7 @@ static func ground(parent: Node, center: Vector3, size: Vector2, mt: Material) -
 static func prefab(parent: Node, type: String, sz: Vector3, pos: Vector3, rot_deg: Vector3 = Vector3.ZERO, col: Color = Color.WHITE) -> Node3D:
 	var is_door := ("door" in type and not ("hatch" in type))
 	var is_prim := type == "cube" or type.begins_with("wall") or is_door or type == "prop_tree_pine" \
-		or type in ["floor_drag", "floor_custom", "ceiling_drag", "ceiling_custom"]
+		or type in ["floor_drag", "floor_custom", "ceiling_drag", "ceiling_custom", "prop_carpet"]
 	var base := PrefabBuilder.get_prefab_base_size(type)
 	if base.x <= 0.01:
 		base.x = 1.0

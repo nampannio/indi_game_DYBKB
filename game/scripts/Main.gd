@@ -774,7 +774,8 @@ func _load_map() -> void:
 			"prop_nightstand", "prop_wardrobe", "prop_table", "prop_chair", "prop_bed", \
 			"prop_dresser", "prop_cupboard", "prop_basement_entrance", \
 			"prop_crate", "prop_barrel", "road_segment", "prop_car", "prop_rock_large":
-				var is_prim = (o_type == "floor_drag" or o_type == "floor_custom" or o_type == "ceiling_drag" or o_type == "ceiling_custom")
+				# Ковёр ткётся сразу в нужном размере: иначе узор и бахрома растягивались бы
+				var is_prim = o_type in ["floor_drag", "floor_custom", "ceiling_drag", "ceiling_custom", "prop_carpet"]
 				var base_sz = PrefabBuilder.get_prefab_base_size(o_type)
 				if base_sz.x <= 0.01: base_sz.x = 1.0
 				if base_sz.y <= 0.01: base_sz.y = 1.0

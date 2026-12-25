@@ -931,7 +931,7 @@ static func build_prefab(type: String, sz: Vector3, color: Color, is_ghost: bool
 	var build_sz := sz
 	var final_scale := Vector3.ZERO
 	var plain := type.trim_prefix("custom_")
-	if custom_model_path == "" and sz != Vector3.ZERO and plain != "prop_tree_pine" and plain != "cube" and not plain.begins_with("floor") and not plain.begins_with("ceiling") and not plain.begins_with("door"):
+	if custom_model_path == "" and sz != Vector3.ZERO and plain not in ["prop_tree_pine", "prop_carpet", "cube"] and not plain.begins_with("floor") and not plain.begins_with("ceiling") and not plain.begins_with("door"):
 		var base_sz := get_prefab_base_size(type)
 		if base_sz.x > 0.01 and base_sz.y > 0.01 and base_sz.z > 0.01 and not sz.is_equal_approx(base_sz):
 			build_sz = base_sz
@@ -1177,56 +1177,59 @@ static func _build_prefab_raw(type: String, sz: Vector3, color: Color, is_ghost:
 			holder.collision_layer = 1
 			holder.collision_mask = 0
 
-			# Базовое сукно ковра
-			var rug_mat = StandardMaterial3D.new()
-			rug_mat.albedo_color = Color(0.34, 0.10, 0.12) # благородный темно-красный
-			rug_mat.roughness = 0.95
-			if is_ghost:
-				rug_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-				rug_mat.albedo_color.a = 0.60
+			if not _is_legacy_mode() and not is_ghost:
+				HouseKit.rug(holder, sz, color)
+			else:
+				# Базовое сукно ковра
+				var rug_mat = StandardMaterial3D.new()
+				rug_mat.albedo_color = Color(0.34, 0.10, 0.12) # благородный темно-красный
+				rug_mat.roughness = 0.95
+				if is_ghost:
+					rug_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+					rug_mat.albedo_color.a = 0.60
 
-			var rug_base = MeshInstance3D.new()
-			var bm_base = BoxMesh.new()
-			bm_base.size = Vector3(sz.x, 0.02, sz.z)
-			bm_base.material = rug_mat
-			rug_base.mesh = bm_base
-			rug_base.position = Vector3(0, 0.01, 0)
-			holder.add_child(rug_base)
+				var rug_base = MeshInstance3D.new()
+				var bm_base = BoxMesh.new()
+				bm_base.size = Vector3(sz.x, 0.02, sz.z)
+				bm_base.material = rug_mat
+				rug_base.mesh = bm_base
+				rug_base.position = Vector3(0, 0.01, 0)
+				holder.add_child(rug_base)
 
-			# Золотисто-охристый орнаментальный кант
-			var border_mat = StandardMaterial3D.new()
-			border_mat.albedo_color = Color(0.55, 0.42, 0.18)
-			border_mat.roughness = 0.90
-			var border_mesh = MeshInstance3D.new()
-			var bm_border = BoxMesh.new()
-			bm_border.size = Vector3(sz.x * 0.88, 0.024, sz.z * 0.88)
-			bm_border.material = border_mat
-			border_mesh.mesh = bm_border
-			border_mesh.position = Vector3(0, 0.012, 0)
-			holder.add_child(border_mesh)
+				# Золотисто-охристый орнаментальный кант
+				var border_mat = StandardMaterial3D.new()
+				border_mat.albedo_color = Color(0.55, 0.42, 0.18)
+				border_mat.roughness = 0.90
+				var border_mesh = MeshInstance3D.new()
+				var bm_border = BoxMesh.new()
+				bm_border.size = Vector3(sz.x * 0.88, 0.024, sz.z * 0.88)
+				bm_border.material = border_mat
+				border_mesh.mesh = bm_border
+				border_mesh.position = Vector3(0, 0.012, 0)
+				holder.add_child(border_mesh)
 
-			# Центральный медальон
-			var center_mat = StandardMaterial3D.new()
-			center_mat.albedo_color = Color(0.24, 0.08, 0.10)
-			var center_mesh = MeshInstance3D.new()
-			var bm_center = BoxMesh.new()
-			bm_center.size = Vector3(sz.x * 0.55, 0.028, sz.z * 0.55)
-			bm_center.material = center_mat
-			center_mesh.mesh = bm_center
-			center_mesh.position = Vector3(0, 0.014, 0)
-			holder.add_child(center_mesh)
+				# Центральный медальон
+				var center_mat = StandardMaterial3D.new()
+				center_mat.albedo_color = Color(0.24, 0.08, 0.10)
+				var center_mesh = MeshInstance3D.new()
+				var bm_center = BoxMesh.new()
+				bm_center.size = Vector3(sz.x * 0.55, 0.028, sz.z * 0.55)
+				bm_center.material = center_mat
+				center_mesh.mesh = bm_center
+				center_mesh.position = Vector3(0, 0.014, 0)
+				holder.add_child(center_mesh)
 
-			# Бахрома по краям (бежевая)
-			var fringe_mat = StandardMaterial3D.new()
-			fringe_mat.albedo_color = Color(0.70, 0.68, 0.60)
-			for side in [-1.0, 1.0]:
-				var fringe = MeshInstance3D.new()
-				var fbm = BoxMesh.new()
-				fbm.size = Vector3(sz.x * 0.96, 0.022, 0.06)
-				fbm.material = fringe_mat
-				fringe.mesh = fbm
-				fringe.position = Vector3(0, 0.011, side * (sz.z * 0.5 + 0.025))
-				holder.add_child(fringe)
+				# Бахрома по краям (бежевая)
+				var fringe_mat = StandardMaterial3D.new()
+				fringe_mat.albedo_color = Color(0.70, 0.68, 0.60)
+				for side in [-1.0, 1.0]:
+					var fringe = MeshInstance3D.new()
+					var fbm = BoxMesh.new()
+					fbm.size = Vector3(sz.x * 0.96, 0.022, 0.06)
+					fbm.material = fringe_mat
+					fringe.mesh = fbm
+					fringe.position = Vector3(0, 0.011, side * (sz.z * 0.5 + 0.025))
+					holder.add_child(fringe)
 
 			if not is_ghost:
 				var col = CollisionShape3D.new()
@@ -1625,43 +1628,46 @@ static func _build_prefab_raw(type: String, sz: Vector3, color: Color, is_ghost:
 				leather_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 				leather_mat.albedo_color.a = 0.60
 
-			# База дивана
-			var base = MeshInstance3D.new()
-			var bm_b = BoxMesh.new()
-			bm_b.size = Vector3(2.2, 0.25, 0.95)
-			bm_b.material = leather_mat
-			base.mesh = bm_b
-			base.position = Vector3(0, 0.20, 0)
-			sb.add_child(base)
+			if not is_ghost and not _is_legacy_mode():
+				load("res://scripts/HouseFurniture.gd").add(sb, false)
+			else:
+				# База дивана
+				var base = MeshInstance3D.new()
+				var bm_b = BoxMesh.new()
+				bm_b.size = Vector3(2.2, 0.25, 0.95)
+				bm_b.material = leather_mat
+				base.mesh = bm_b
+				base.position = Vector3(0, 0.20, 0)
+				sb.add_child(base)
 
-			# Подушки сиденья
-			for px in [-0.52, 0.52]:
-				var cushion = MeshInstance3D.new()
-				var bm_c = BoxMesh.new()
-				bm_c.size = Vector3(0.98, 0.18, 0.72)
-				bm_c.material = leather_mat
-				cushion.mesh = bm_c
-				cushion.position = Vector3(px, 0.40, 0.06)
-				sb.add_child(cushion)
+				# Подушки сиденья
+				for px in [-0.52, 0.52]:
+					var cushion = MeshInstance3D.new()
+					var bm_c = BoxMesh.new()
+					bm_c.size = Vector3(0.98, 0.18, 0.72)
+					bm_c.material = leather_mat
+					cushion.mesh = bm_c
+					cushion.position = Vector3(px, 0.40, 0.06)
+					sb.add_child(cushion)
 
-			# Спинка
-			var back = MeshInstance3D.new()
-			var bm_back = BoxMesh.new()
-			bm_back.size = Vector3(2.2, 0.55, 0.25)
-			bm_back.material = leather_mat
-			back.mesh = bm_back
-			back.position = Vector3(0, 0.62, -0.35)
-			sb.add_child(back)
+				# Спинка
+				var back = MeshInstance3D.new()
+				var bm_back = BoxMesh.new()
+				bm_back.size = Vector3(2.2, 0.55, 0.25)
+				bm_back.material = leather_mat
+				back.mesh = bm_back
+				back.position = Vector3(0, 0.62, -0.35)
+				sb.add_child(back)
 
-			# 2 подлокотника
-			for ax in [-1.02, 1.02]:
-				var arm = MeshInstance3D.new()
-				var bm_arm = BoxMesh.new()
-				bm_arm.size = Vector3(0.22, 0.38, 0.92)
-				bm_arm.material = leather_mat
-				arm.mesh = bm_arm
-				arm.position = Vector3(ax, 0.50, 0)
-				sb.add_child(arm)
+				# 2 подлокотника
+				for ax in [-1.02, 1.02]:
+					var arm = MeshInstance3D.new()
+					var bm_arm = BoxMesh.new()
+					bm_arm.size = Vector3(0.22, 0.38, 0.92)
+					bm_arm.material = leather_mat
+					arm.mesh = bm_arm
+					arm.position = Vector3(ax, 0.50, 0)
+					sb.add_child(arm)
 
 			if not is_ghost:
 				var col = CollisionShape3D.new()
@@ -1685,33 +1691,36 @@ static func _build_prefab_raw(type: String, sz: Vector3, color: Color, is_ghost:
 				cloth_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 				cloth_mat.albedo_color.a = 0.60
 
-			# База и сиденье
-			var seat = MeshInstance3D.new()
-			var bm_s = BoxMesh.new()
-			bm_s.size = Vector3(0.95, 0.38, 0.90)
-			bm_s.material = cloth_mat
-			seat.mesh = bm_s
-			seat.position = Vector3(0, 0.26, 0)
-			sb.add_child(seat)
+			if not is_ghost and not _is_legacy_mode():
+				load("res://scripts/HouseFurniture.gd").add(sb, true)
+			else:
+				# База и сиденье
+				var seat = MeshInstance3D.new()
+				var bm_s = BoxMesh.new()
+				bm_s.size = Vector3(0.95, 0.38, 0.90)
+				bm_s.material = cloth_mat
+				seat.mesh = bm_s
+				seat.position = Vector3(0, 0.26, 0)
+				sb.add_child(seat)
 
-			# Спинка
-			var back = MeshInstance3D.new()
-			var bm_b = BoxMesh.new()
-			bm_b.size = Vector3(0.95, 0.52, 0.22)
-			bm_b.material = cloth_mat
-			back.mesh = bm_b
-			back.position = Vector3(0, 0.62, -0.32)
-			sb.add_child(back)
+				# Спинка
+				var back = MeshInstance3D.new()
+				var bm_b = BoxMesh.new()
+				bm_b.size = Vector3(0.95, 0.52, 0.22)
+				bm_b.material = cloth_mat
+				back.mesh = bm_b
+				back.position = Vector3(0, 0.62, -0.32)
+				sb.add_child(back)
 
-			# Подлокотники
-			for ax in [-0.42, 0.42]:
-				var arm = MeshInstance3D.new()
-				var bm_arm = BoxMesh.new()
-				bm_arm.size = Vector3(0.16, 0.32, 0.86)
-				bm_arm.material = cloth_mat
-				arm.mesh = bm_arm
-				arm.position = Vector3(ax, 0.50, 0)
-				sb.add_child(arm)
+				# Подлокотники
+				for ax in [-0.42, 0.42]:
+					var arm = MeshInstance3D.new()
+					var bm_arm = BoxMesh.new()
+					bm_arm.size = Vector3(0.16, 0.32, 0.86)
+					bm_arm.material = cloth_mat
+					arm.mesh = bm_arm
+					arm.position = Vector3(ax, 0.50, 0)
+					sb.add_child(arm)
 
 			if not is_ghost:
 				var col = CollisionShape3D.new()
@@ -6516,8 +6525,8 @@ static func _build_prefab_raw(type: String, sz: Vector3, color: Color, is_ghost:
 				shape.size = sz
 				col.shape = shape
 				sb.add_child(col)
-	# Ель сама строится в размере sz, второй масштаб сделал бы её гигантской
-	if sz != Vector3.ZERO and type != "prop_tree_pine" and type != "custom_prop_tree_pine" and type != "cube" and not type.begins_with("floor") and not type.begins_with("ceiling") and not type.begins_with("door") and not type.begins_with("custom_door"):
+	# Ель и ковёр сами строятся в размере sz, второй масштаб исказил бы их
+	if sz != Vector3.ZERO and type not in ["prop_tree_pine", "custom_prop_tree_pine", "prop_carpet", "cube"] and not type.begins_with("floor") and not type.begins_with("ceiling") and not type.begins_with("door") and not type.begins_with("custom_door"):
 		var base_sz = get_prefab_base_size(type)
 		if base_sz.x > 0.01 and base_sz.y > 0.01 and base_sz.z > 0.01:
 			root.scale = Vector3(sz.x / base_sz.x, sz.y / base_sz.y, sz.z / base_sz.z)

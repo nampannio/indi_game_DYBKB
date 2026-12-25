@@ -15,6 +15,7 @@ enum Stage { CALM, FOLLOW, STREAM, VOICE, QUIET, DEER, AFTER }
 
 const SaveGame := preload("res://scripts/SaveGame.gd")
 const Trail := preload("res://scripts/ForestTrail.gd")
+const PhotoView := preload("res://scripts/PhotoView.gd")
 const ENEMY_SCENE := "res://scenes/Enemy.tscn"
 const INTRO := "res://assets/audio/intro/"
 
@@ -342,6 +343,7 @@ func _on_pocket() -> void:
 	_show_paper("Фотография из кармана", PHOTO, func() -> void:
 		SaveGame.keep("photo")
 		Phone.add_note("Фотография из куртки", PHOTO)
+		PhotoView.open(self, PhotoView.HOUSE + "photo_tommy.png", 3.8)
 		_say("Он пошёл на голос сына. Фото отдам ей. Если выйду отсюда.", 3.6))
 
 

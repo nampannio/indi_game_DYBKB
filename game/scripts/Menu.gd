@@ -59,7 +59,6 @@ var jumpscare_cooldown:       float = 0.0
 
 # UI элементы
 const COLOR_DIM    := Color(0.46, 0.47, 0.45)
-const COLOR_VALUE  := Color(0.72, 0.73, 0.70)
 const COLOR_BRIGHT := Color(0.90, 0.91, 0.88)
 const COLOR_FAINT  := Color(0.33, 0.34, 0.32)
 const COLOR_ACCENT := Color(1.0, 0.07, 0.05)

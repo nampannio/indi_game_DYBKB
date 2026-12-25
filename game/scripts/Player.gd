@@ -2686,6 +2686,11 @@ func _apply_highlight(node: Node) -> void:
 	if highlight_material:
 		hl_color.a = OUTLINE_COLOR.a
 		highlight_material.stencil_color = hl_color
+		# Контур одной толщины на экране: вблизи он расплывался в широкую белую кайму
+		var gap := 1.6
+		if interact_ray.is_colliding():
+			gap = camera.global_position.distance_to(interact_ray.get_collision_point())
+		highlight_material.stencil_outline_thickness = clampf(gap * 0.0075, 0.004, 0.018)
 
 	var glow_target := _highlight_target(node)
 	if current_highlighted_node == glow_target:

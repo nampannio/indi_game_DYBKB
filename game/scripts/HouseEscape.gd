@@ -767,6 +767,9 @@ func _show_map() -> void:
 	pic.custom_minimum_size = Vector2(0.0, 262.0)
 	column.add_child(pic)
 	column.add_child(chapter.call("_text", MAP_NOTE, 17, ink))
+	var gap := Control.new()
+	gap.custom_minimum_size.y = 6.0
+	column.add_child(gap)
 	column.add_child(chapter.call("_text", GameManager.key_names("[Esc / E / ЛКМ]  Закрыть"), 14, Color(0.36, 0.28, 0.18)))
 	chapter.set("_after_modal", _after_map)
 

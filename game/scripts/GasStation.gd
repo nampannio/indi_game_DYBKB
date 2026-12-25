@@ -1004,6 +1004,7 @@ func _detail_interior() -> void:
 	_text("ТАБАК", Vector3(26.76, f + 2.32, 1.0), -PI * 0.5, 0.17, Color(0.72, 0.68, 0.56))
 	_box("paint", Vector3(0.012, 0.56, 0.42), Vector3(27.09, f + 2.1, 3.5), Color(0.5, 0.48, 0.42))
 	_box("paint", Vector3(0.008, 0.14, 0.42), Vector3(27.08, f + 2.3, 3.5), Color(0.28, 0.04, 0.03))
+	# Этот месяц ушёл Уолтер: с тех пор лист никто не переворачивал
 	_text("ОКТЯБРЬ\n1994", Vector3(27.075, f + 2.08, 3.5), -PI * 0.5, 0.055, Color(0.06, 0.06, 0.06))
 	var mirror_b := Basis(Vector3.BACK, -PI * 0.5) * Basis(Vector3.RIGHT, 0.5)
 	_cyl("metal", 0.34, 0.03, Vector3(22.42, f + 2.75, -5.2), Color(0.52, 0.56, 0.58), 18, mirror_b)
