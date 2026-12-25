@@ -77,7 +77,7 @@ func _start() -> void:
 	check(SAVE._path() != SAVE.PATH, "Проверка пишет в отдельный файл, а не в сохранение игрока")
 	SAVE.clear()
 	var m := await menu()
-	check(m.menu_options.size() == 3 and m.menu_options[0][0] == "ИГРАТЬ", "Без сохранения меню прежнее")
+	check(m.menu_options.size() == 4 and m.menu_options[0][0] == "ИГРАТЬ", "Без сохранения меню прежнее")
 	var ids: Array = SAVE.ORDER
 	for a in OS.get_cmdline_user_args():
 		ids = Array(a.split(","))
@@ -85,7 +85,7 @@ func _start() -> void:
 		SAVE.reach(id)
 		GameManager.wake_in_basement = true      # как после выхода посреди главы 1
 		m = await menu()
-		check(m.menu_options.size() == 4 and SAVE.title(id) in m.menu_options[0][0] and m.menu_options[1][0] == "НОВАЯ ИГРА", "%s: в меню «%s»" % [id, m.menu_options[0][0]])
+		check(m.menu_options.size() == 5 and SAVE.title(id) in m.menu_options[0][0] and m.menu_options[1][0] == "НОВАЯ ИГРА", "%s: в меню «%s»" % [id, m.menu_options[0][0]])
 		m._execute_action(0)
 		check(await until(started.bind(id)), id + ": открылась нужная глава")
 		await wait(1.5)
