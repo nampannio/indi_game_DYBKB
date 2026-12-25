@@ -131,9 +131,6 @@ static func _box(size: Vector3, pos: Vector3) -> Array:
 
 
 static func _merged(parent: Node3D, parts: Array, color: Color, rough: float, metal: float, tex: Texture2D) -> void:
-	var st := SurfaceTool.new()
-	for part in parts:
-		st.append_from(part[0], 0, part[1])
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = color
 	mat.roughness = rough
@@ -144,6 +141,6 @@ static func _merged(parent: Node3D, parts: Array, color: Color, rough: float, me
 		mat.uv1_world_triplanar = true
 		mat.uv1_scale = Vector3.ONE * 0.8
 	var mesh := MeshInstance3D.new()
-	mesh.mesh = st.commit()
+	mesh.mesh = HouseKit.merge(parts)
 	mesh.material_override = mat
 	parent.add_child(mesh)

@@ -698,10 +698,38 @@ static func _wbox(size: Vector3, pos: Vector3) -> Array:
 	return [box, Transform3D(Basis.IDENTITY, pos)]
 
 
+# Склеивает детали [сетка, положение] в одну. SurfaceTool.append_from читает каждую сетку
+# обратно с видеокарты, и загрузка главы ждала её сотни раз; здесь всё считается на месте
+static func merge(parts: Array) -> ArrayMesh:
+	var verts := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var uvs := PackedVector2Array()
+	var index := PackedInt32Array()
+	for part: Array in parts:
+		var a: Array = (part[0] as PrimitiveMesh).get_mesh_arrays()
+		var xf: Transform3D = part[1]
+		var from := verts.size()
+		verts.append_array(xf * (a[Mesh.ARRAY_VERTEX] as PackedVector3Array))
+		normals.append_array(Transform3D(xf.basis.inverse().transposed(), Vector3.ZERO) * (a[Mesh.ARRAY_NORMAL] as PackedVector3Array))
+		uvs.append_array(a[Mesh.ARRAY_TEX_UV])
+		for i: int in a[Mesh.ARRAY_INDEX]:
+			index.append(from + i)
+	var out: Array = []
+	out.resize(Mesh.ARRAY_MAX)
+	out[Mesh.ARRAY_VERTEX] = verts
+	out[Mesh.ARRAY_NORMAL] = normals
+	out[Mesh.ARRAY_TEX_UV] = uvs
+	out[Mesh.ARRAY_INDEX] = index
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, out)
+	return mesh
+
+
 static func _wardrobe_part(parent: Node3D, parts: Array, key: String, color: Color, file: String, rough: float, metal: float, ghost: bool) -> void:
-	var st := SurfaceTool.new()
-	for part in parts:
-		st.append_from(part[0], 0, part[1])
+	# Все шкафы одинаковые: сетка детали собирается один раз
+	var mesh_key := "%s_%s_%d" % [key, parent.name if parent.name in [&"DoorL", &"DoorR"] else &"body", parts.size()]
+	if not _meshes.has(mesh_key):
+		_meshes[mesh_key] = merge(parts)
 	var mat_key := key + ("_ghost" if ghost else "")
 	if not _mats.has(mat_key):
 		var m := StandardMaterial3D.new()
@@ -717,6 +745,6 @@ static func _wardrobe_part(parent: Node3D, parts: Array, key: String, color: Col
 			m.albedo_color.a = 0.6
 		_mats[mat_key] = m
 	var mi := MeshInstance3D.new()
-	mi.mesh = st.commit()
+	mi.mesh = _meshes[mesh_key]
 	mi.material_override = _mats[mat_key]
 	parent.add_child(mi)

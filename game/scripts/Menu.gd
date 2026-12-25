@@ -92,6 +92,8 @@ func _ready() -> void:
 	VHSOverlay.set_fear(0.0)
 	VHSOverlay.glitch(0.8)
 	_setup_update_check()
+	# Главы готовятся в фоне, как только меню показалось
+	get_tree().create_timer(0.6).timeout.connect(func() -> void: load("res://scripts/WarmUp.gd").start(GameManager))
 
 # ──────────────────────────────────────────────────────────────────────────────
 #  Проверка обновлений: номер сборки сравнивается с файлом VERSION на GitHub

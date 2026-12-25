@@ -71,10 +71,11 @@ func _ready() -> void:
 	_setup_world()
 
 	_setup_nav_region()
-	_load_map()
-	_setup_house_switches_and_lights()
+	# Готовые меши нужны и мебели с карты, поэтому кэш открыт до её постройки
 	var kit := preload("res://scripts/ApartmentKit.gd")
 	kit.cache_begin("%s_%s" % [map_json_path, GameManager.wake_in_basement])
+	_load_map()
+	_setup_house_switches_and_lights()
 	_spawn_player()
 	kit.cache_end()
 	if has_enemy_spawn:
@@ -88,14 +89,20 @@ func _ready() -> void:
 	_setup_missions()
 	# Выпекаем навмеш с открытыми дверными проёмами
 	await get_tree().physics_frame
+	if not is_inside_tree():     # вышли в меню, пока карта ещё строилась
+		return
 	_bake_nav_mesh()
 	# Сетка считается в фоне. Враги начинают ходить, когда она готова
 	await nav_region.bake_finished
+	if not is_inside_tree():
+		return
 	nav_region.navigation_mesh = nav_region.navigation_mesh
 	# Wait for actual geometry, not just the initial empty map iteration.
 	var nav_map := nav_region.get_navigation_map()
 	for i in range(120):
 		await get_tree().physics_frame
+		if not is_inside_tree():
+			return
 		if NavigationServer3D.region_get_bounds(nav_region.get_rid()).size.length_squared() > 1.0 and NavigationServer3D.map_get_iteration_id(nav_map) > 0:
 			break
 	NavigationServer3D.region_set_use_async_iterations(nav_region.get_rid(), navigation_async_region)
