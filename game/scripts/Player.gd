@@ -2030,11 +2030,12 @@ func _update_nearby_interactables(delta: float) -> void:
 	else:
 		# Автоприцел: приоритет прямому лучу, иначе объект ближе к центру экрана
 		var direct_idx: int = -1
-		if interact_ray and interact_ray.is_colliding():
-			var direct_c: Node = interact_ray.get_collider()
+		var direct_c: Node = interact_ray.get_collider() if interact_ray and interact_ray.is_colliding() else null
+		# null бывает, когда луч ещё помнит узел, который уже удалён
+		if direct_c != null:
 			for i in range(nearby_interactables.size()):
 				var n: Node = nearby_interactables[i]
-				if n == direct_c or n.is_ancestor_of(direct_c) or (direct_c and direct_c.is_ancestor_of(n)):
+				if n == direct_c or n.is_ancestor_of(direct_c) or direct_c.is_ancestor_of(n):
 					direct_idx = i
 					break
 

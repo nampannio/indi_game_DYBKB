@@ -655,6 +655,8 @@ func caught(to: Vector3 = WAKE_POS) -> void:
 		return
 	_busy = true
 	caught_count += 1
+	if modal_open:
+		_finish_modal()   # иначе записка остаётся поверх чёрного экрана
 	_player.set("is_in_cutscene", true)
 	_play(MONSTER + "monster_growl.wav", -4.0)
 	await _fade(1.0, 0.25)

@@ -229,6 +229,7 @@ func _on_alert(_reason: String) -> void:
 		_visit_warning = NOISE_WARNING
 	elif phase == Phase.LEAVING:
 		_set_phase(Phase.VISIT)
+		_set_ai(true)   # к лестнице его вёл _puppet с выключенным ИИ: без этого оно застывало
 		enemy.call("on_noise_heard", _player.global_position, 30.0)
 
 
