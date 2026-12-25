@@ -18,6 +18,10 @@ const SHOT_INSIDE := [Vector3(23.75, 1.5, 2.55), Vector3(25.7, 1.48, 1.8)]
 @export var build_environment := true
 @export var build_forest := true
 
+const SAM_POSTER := Vector3(21.955, 1.5, 2.84)      # свежее объявление о Сэме среди старых
+
+var walter_poster: Node3D  # объявление о муже кассирши
+var clock := "21:40"      # часы над стойкой; финал ставит своё время до add_child
 var cashier: CashierModel
 var _geo := {}
 var _mats := {}
@@ -187,7 +191,7 @@ func _setup_materials() -> void:
 	_mat("fridge", Color(0.75, 0.9, 1.0), "", 0.5, 0.0, 0.7)
 	_mat("amber", Color(1.0, 0.55, 0.12), "", 0.4, 0.0, 1.5)
 	var glass := StandardMaterial3D.new()
-	glass.albedo_color = Color(0.55, 0.65, 0.65, 0.13)
+	glass.albedo_color = Color(0.13, 0.17, 0.17, 0.15)     # светлое стекло мутнеет от ламп зала, и за окном ничего не видно
 	glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	glass.roughness = 0.08
 	glass.metallic_specular = 0.75
@@ -457,27 +461,118 @@ func _build_store() -> void:
 	# Вывеска на фасаде
 	_box("paint", Vector3(0.1, 0.7, 6.2), Vector3(x0 - 1.46, top + 0.17, 0), Color(0.07, 0.07, 0.07))
 	_text("ЗАПРАВКА", Vector3(x0 - 1.53, top + 0.17, 0), -PI * 0.5, 0.56, Color(1.0, 0.3, 0.13), 8)
-	# Неон в окне
-	_text("ОТКРЫТО", Vector3(x0 + 0.08, 2.35, 3.3), -PI * 0.5, 0.26, Color(1.0, 0.15, 0.1), 10)
-	_text("КОФЕ · ТАБАК", Vector3(x0 + 0.08, 2.5, -1.2), -PI * 0.5, 0.17, Color(0.5, 0.85, 0.75), 6)
-	# Объявления о пропавших на стекле: их много и они старые
+	# Неон в окне: каждая надпись — между своими стойками (bars)
+	_text("ОТКРЫТО", Vector3(x0 + 0.08, 2.35, 4.4), -PI * 0.5, 0.26, Color(1.0, 0.15, 0.1), 10)
+	_text("КОФЕ · ТАБАК", Vector3(x0 + 0.08, 2.5, 0.1), -PI * 0.5, 0.17, Color(0.5, 0.85, 0.75), 6)
+	# Объявления о пропавших на стекле: их много и они старые. Уолтер — муж кассирши
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 9021
-	var missing := [-2.05, -1.55, -0.2, 0.32, 1.75, 2.25, 4.1, 4.65]
-	for i in missing.size():
-		var z: float = missing[i]
-		var y := rng.randf_range(1.15, 1.75)
-		var c := Color(0.62, 0.6, 0.5).lerp(Color(0.5, 0.44, 0.3), rng.randf())
-		var tilt := Basis(Vector3.RIGHT, rng.randf_range(-0.05, 0.05))
-		_box("paint", Vector3(0.008, 0.46, 0.34), Vector3(x0 - 0.03, y, z), c, tilt)
-		_box("paint", Vector3(0.006, 0.17, 0.15), Vector3(x0 - 0.036, y + 0.03, z), Color(0.08, 0.08, 0.08), tilt)
-		_text("ПРОПАЛ", Vector3(x0 - 0.04, y + 0.17, z), -PI * 0.5, 0.05, Color(0.08, 0.05, 0.04))
-		_text("где-то у леса", Vector3(x0 - 0.04, y - 0.12, z), -PI * 0.5, 0.026, Color(0.12, 0.1, 0.08))
-	# Торговый автомат и ящик со льдом у стены
-	_box("paint", Vector3(0.82, 1.85, 1.0), Vector3(x0 - 0.6, 1.0, -4.55), Color(0.28, 0.05, 0.04))
-	_box("fridge", Vector3(0.02, 1.3, 0.72), Vector3(x0 - 1.02, 1.15, -4.55), Color(0.2, 0.22, 0.24))
+	var old := load(TEX + "house/posters_old.png") as Texture2D
+	var missing := [[-2.05, 3], [-1.55, 1], [-0.2, 2], [0.32, 3], [1.75, 1], [2.25, 0], [4.1, 2], [4.65, 3]]
+	for m in missing:
+		var y := rng.randf_range(1.2, 1.75)
+		var shade := Color.WHITE.darkened(rng.randf_range(0.12, 0.32))
+		var page := sheet(old, Rect2(0.25 * int(m[1]), 0.0, 0.25, 1.0), Vector3(x0 - 0.032, y, m[0]), rng.randf_range(-0.07, 0.07), shade)
+		if int(m[1]) == 0:
+			walter_poster = page
+	_vending(Vector3(x0 - 0.6, 0.0, -4.55))
 	_box("paint", Vector3(0.76, 0.86, 1.3), Vector3(x0 - 0.54, 0.55, 4.5), Color(0.14, 0.15, 0.15))
 	_text("ЛЁД", Vector3(x0 - 0.93, 0.68, 4.5), -PI * 0.5, 0.26, Color(0.28, 0.42, 0.55))
+
+
+# Лист на стекле, печатью к дороге. С изнанки просвечивает то же самое, наоборот
+func sheet(tex: Texture2D, part: Rect2, pos: Vector3, tilt: float, tint: Color) -> Node3D:
+	var root := Node3D.new()
+	add_child(root)
+	root.position = pos
+	root.rotation = Vector3(0.0, -PI * 0.5, tilt)
+	for front in [true, false]:
+		var m := StandardMaterial3D.new()
+		m.albedo_texture = tex
+		m.albedo_color = tint if front else tint.darkened(0.45)
+		m.roughness = 0.95
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+		m.alpha_scissor_threshold = 0.5
+		m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+		m.uv1_scale = Vector3(part.size.x if front else -part.size.x, part.size.y, 1.0)
+		m.uv1_offset = Vector3(part.position.x if front else part.end.x, part.position.y, 0.0)
+		var qm := QuadMesh.new()
+		qm.size = Vector2(0.34, 0.46)
+		qm.material = m
+		var mi := MeshInstance3D.new()
+		mi.mesh = qm
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(mi)
+		if not front:
+			mi.rotation.y = PI
+			mi.position.z = -0.003
+	return root
+
+
+# Свежее объявление о Сэме: на него смотрит камера вступления, в финале его можно снять
+func sam_poster() -> Node3D:
+	var p := sheet(load(TEX + "house/poster_sam.png"), Rect2(0, 0, 1, 1), SAM_POSTER, 0.025, Color(0.95, 0.95, 0.95))
+	p.name = "SamPoster"
+	return p
+
+
+# Торговый автомат лицом к дороге: светящийся верх, банки за стеклом, монетоприёмник, лоток
+func _vending(at: Vector3) -> void:
+	var red := Color(0.3, 0.045, 0.035)
+	var face := at.x - 0.41
+	_box("paint", Vector3(0.82, 1.85, 1.0), at + Vector3(0, 1.0, 0), red)
+	_box("signbox", Vector3(0.02, 0.24, 0.9), Vector3(face - 0.008, 1.76, at.z), Color(0.95, 0.9, 0.8))
+	_text("ГАЗИРОВКА", Vector3(face - 0.02, 1.76, at.z), -PI * 0.5, 0.15, Color(0.42, 0.04, 0.03), 4)
+	var win_z := at.z - 0.12
+	_box("paint", Vector3(0.016, 1.1, 0.66), Vector3(face - 0.004, 1.04, win_z), Color(0.02, 0.022, 0.025))
+	_box("fridge", Vector3(0.03, 0.025, 0.6), Vector3(face - 0.03, 1.565, win_z), Color(0.8, 0.9, 1.0))
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 77
+	# Кола, апельсин, лимон, вишня, вода
+	var brands := [Color(0.42, 0.03, 0.025), Color(0.55, 0.2, 0.02), Color(0.1, 0.3, 0.06), Color(0.26, 0.03, 0.12), Color(0.04, 0.13, 0.36)]
+	for row in 5:
+		var y := 0.56 + row * 0.205
+		_box("metal", Vector3(0.05, 0.012, 0.62), Vector3(face - 0.03, y - 0.008, win_z), Color(0.35, 0.36, 0.36))
+		var brand: Color = brands[4 - row]
+		for i in 7:
+			# Кое-где пусто: автомат давно не пополняли
+			if rng.randf() < 0.16:
+				continue
+			var can := Vector3(face - 0.03, y + 0.06, win_z - 0.255 + i * 0.085)
+			_box("paint", Vector3(0.05, 0.118, 0.058), can, brand)
+			_box("metal", Vector3(0.046, 0.008, 0.052), can + Vector3(0, 0.063, 0), Color(0.6, 0.6, 0.58))
+			_box("paint", Vector3(0.052, 0.014, 0.058), can + Vector3(0, 0.018, 0), Color(0.62, 0.6, 0.54))
+	for z in [-0.345, 0.345]:
+		_box("metal", Vector3(0.05, 1.14, 0.025), Vector3(face - 0.02, 1.04, win_z + z), Color(0.3, 0.3, 0.29))
+	var side := at.z + 0.36
+	_box("metal", Vector3(0.02, 0.74, 0.2), Vector3(face - 0.008, 1.2, side), Color(0.24, 0.24, 0.23))
+	_box("amber", Vector3(0.008, 0.045, 0.12), Vector3(face - 0.02, 1.47, side), Color(0.7, 0.12, 0.05))
+	for k in 12:
+		_box("paint", Vector3(0.012, 0.03, 0.034), Vector3(face - 0.022, 1.36 - (k / 3) * 0.045, side - 0.05 + (k % 3) * 0.05), Color(0.62, 0.61, 0.56))
+	_box("paint", Vector3(0.012, 0.07, 0.012), Vector3(face - 0.022, 1.1, side), Color(0.015, 0.015, 0.015))
+	_box("paint", Vector3(0.014, 0.12, 0.12), Vector3(face - 0.02, 0.95, side), Color(0.03, 0.03, 0.03))
+	_box("paint", Vector3(0.016, 0.19, 0.62), Vector3(face - 0.006, 0.3, at.z), Color(0.025, 0.025, 0.027))
+	_box("metal", Vector3(0.03, 0.02, 0.62), Vector3(face - 0.014, 0.4, at.z), Color(0.4, 0.4, 0.38))
+
+
+# Кофемашина на столике: повёрнута в зал
+func _coffee(at: Vector3) -> void:
+	var body := Color(0.16, 0.16, 0.165)
+	_box("metal", Vector3(0.42, 0.05, 0.46), at + Vector3(0, 0.025, 0), body)
+	_box("metal", Vector3(0.2, 0.5, 0.46), at + Vector3(-0.11, 0.28, 0), body)
+	_box("metal", Vector3(0.42, 0.18, 0.46), at + Vector3(0, 0.46, 0), body.lightened(0.05))
+	_box("paint", Vector3(0.01, 0.1, 0.4), at + Vector3(0.213, 0.47, 0), Color(0.045, 0.045, 0.05))
+	_text("КОФЕ", at + Vector3(0.222, 0.47, 0.03), PI * 0.5, 0.085, Color(0.78, 0.72, 0.6))
+	_box("amber", Vector3(0.008, 0.014, 0.03), at + Vector3(0.22, 0.47, -0.15), Color(0.8, 0.14, 0.05))
+	for z in [-0.1, 0.1]:
+		_box("metal", Vector3(0.05, 0.06, 0.05), at + Vector3(0.1, 0.345, z), Color(0.5, 0.5, 0.48))
+	_box("paint", Vector3(0.13, 0.13, 0.13), at + Vector3(0.1, 0.115, -0.1), Color(0.05, 0.022, 0.01))
+	_box("glass", Vector3(0.15, 0.18, 0.15), at + Vector3(0.1, 0.14, -0.1))
+	_box("metal", Vector3(0.16, 0.012, 0.16), at + Vector3(0.1, 0.235, -0.1), Color(0.08, 0.08, 0.08))
+	# Стаканчики стопкой и сахар
+	for k in 7:
+		_box("paint", Vector3(0.075, 0.02, 0.075), at + Vector3(0.04, 0.012 + k * 0.026, 0.42), Color(0.62, 0.6, 0.54).darkened(0.12 * (k % 2)))
+	_box("metal", Vector3(0.09, 0.13, 0.09), at + Vector3(0.02, 0.065, 0.6), Color(0.4, 0.4, 0.38))
 
 
 # ══════════════════════════════════════════════
@@ -527,15 +622,13 @@ func _build_interior() -> void:
 		_box("glass", Vector3(0.02, 1.95, 1.7), Vector3(32.0, f + 1.14, z))
 	# Кофемашина на столике у окна и журнальная стойка
 	_box("paint", Vector3(0.6, 0.9, 1.6), Vector3(22.75, f + 0.45, -1.2), Color(0.2, 0.17, 0.13))
-	_box("paint", Vector3(0.42, 0.52, 0.5), Vector3(22.75, f + 1.16, -1.5), Color(0.07, 0.07, 0.07))
-	_box("amber", Vector3(0.02, 0.05, 0.1), Vector3(22.53, f + 1.3, -1.5), Color(0.7, 0.1, 0.05))
-	_box("metal", Vector3(0.14, 0.2, 0.14), Vector3(22.75, f + 1.0, -0.8), Color(0.4, 0.4, 0.38))
+	_coffee(Vector3(22.75, f + 0.9, -1.5))
 	# Дверь в подсобку, приоткрытая, за ней темно
 	_box("paint", Vector3(0.03, 2.1, 1.0), Vector3(32.87, f + 1.05, 4.6), Color(0.015, 0.015, 0.015))
 	_box("paint", Vector3(1.0, 2.1, 0.05), Vector3(32.42, f + 1.05, 4.07), Color(0.25, 0.26, 0.24), Basis(Vector3.UP, 0.45))
-	# Настенные часы над стойкой: стоят
+	# Настенные часы над стойкой
 	_box("paint", Vector3(0.05, 0.4, 0.4), Vector3(27.1, f + 2.68, 1.8), Color(0.55, 0.53, 0.47))
-	_text("21:40", Vector3(27.07, f + 2.68, 1.8), -PI * 0.5, 0.115, Color(0.05, 0.05, 0.05))
+	_text(clock, Vector3(27.07, f + 2.68, 1.8), -PI * 0.5, 0.115, Color(0.05, 0.05, 0.05))
 
 
 # Выгоревшие упаковки: тёмные, в основном тусклый красный, жёлтый, синий и коричневый

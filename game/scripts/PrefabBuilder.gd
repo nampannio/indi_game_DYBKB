@@ -3673,29 +3673,8 @@ static func _build_prefab_raw(type: String, sz: Vector3, color: Color, is_ghost:
 			sb.collision_layer = 1
 			sb.collision_mask = 0
 
-			var pot = MeshInstance3D.new()
-			var pm = CylinderMesh.new()
-			pm.top_radius = sz.x * 0.45
-			pm.bottom_radius = sz.x * 0.32
-			pm.height = sz.y * 0.45
-			var pmat = StandardMaterial3D.new()
-			pmat.albedo_color = Color(0.70, 0.35, 0.18)
-			pm.material = pmat
-			pot.mesh = pm
-			pot.position = Vector3(0, sz.y * 0.22, 0)
-			sb.add_child(pot)
-
-			var plant = MeshInstance3D.new()
-			var leaf_m = SphereMesh.new()
-			leaf_m.radius = sz.x * 0.42
-			leaf_m.height = sz.y * 0.55
-			var lmat = StandardMaterial3D.new()
-			lmat.albedo_color = Color(0.18, 0.52, 0.22)
-			lmat.roughness = 0.8
-			leaf_m.material = lmat
-			plant.mesh = leaf_m
-			plant.position = Vector3(0, sz.y * 0.62, 0)
-			sb.add_child(plant)
+			# Был зелёный шар в горшке. Коричневый цвет в карте — цветок засох
+			HouseKit.potted_plant(sb, sz, color.r > color.b * 1.6)
 
 			if not is_ghost:
 				var col = CollisionShape3D.new()

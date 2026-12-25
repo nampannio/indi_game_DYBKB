@@ -79,7 +79,7 @@ func _play_locked_sound() -> void:
 
 func get_interaction_hint() -> String:
 	if _is_locked_on_map2():
-		return "[] Земной люк заперт снаружи"
+		return "Люк заперт снаружи"
 	var action = "Закрыть подвал" if is_open else "Открыть двери подвала"
 	return "[ЛКМ / RT] " + action
 

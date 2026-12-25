@@ -316,6 +316,99 @@ static func add_blood_wall(parent: Node3D, sz: Vector3) -> void:
 	parent.add_child(mi)
 
 
+# ─── ЦВЕТОК В ГОРШКЕ ─────────────────────────────────────────────────────
+
+static func potted_plant(parent: Node3D, sz: Vector3, dry: bool) -> void:
+	var key := "plant_%.2f_%.2f_%s" % [sz.x, sz.y, dry]
+	if not _meshes.has(key):
+		_meshes[key] = _plant_mesh(sz, dry)
+	var mi := MeshInstance3D.new()
+	mi.mesh = _meshes[key]
+	parent.add_child(mi)
+
+
+static func _plant_mesh(sz: Vector3, dry: bool) -> ArrayMesh:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 41 if dry else 17
+	var r := minf(sz.x, sz.z) * 0.36
+	var h := sz.y * 0.36
+	var mesh := ArrayMesh.new()
+	# Горшок: стенка, валик по краю, внутренняя стенка и земля
+	var clay := SurfaceTool.new()
+	clay.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var rings := [[r * 0.68, 0.0], [r * 0.9, h * 0.8], [r * 1.04, h * 0.8], [r * 1.04, h], [r * 0.92, h], [r * 0.88, h * 0.86]]
+	_lathe(clay, rings, 20)
+	clay.generate_normals()
+	clay.commit(mesh)
+	mesh.surface_set_material(0, wood_mat("concrete.png", Color(0.62, 0.3, 0.18) if not dry else Color(0.5, 0.29, 0.2), 3.0, 0.9))
+	var soil := SurfaceTool.new()
+	soil.begin(Mesh.PRIMITIVE_TRIANGLES)
+	_lathe(soil, [[r * 0.89, h * 0.86], [0.0, h * 0.9]], 20)
+	soil.generate_normals()
+	soil.commit(mesh)
+	mesh.surface_set_material(1, wood_mat("forest_floor.png", Color(0.42, 0.36, 0.3), 2.0, 1.0))
+	# Листья: длинные ленты. У живого — дугой вверх, у сухого — обвисли через край
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var count := 15 if dry else 26
+	for i in count:
+		var a := TAU * (i + rng.randf_range(-0.35, 0.35)) / count * 2.0
+		var inner := float(i) / count
+		var dir := Vector3(cos(a), 0.0, sin(a))
+		var side := Vector3(-dir.z, 0.0, dir.x)
+		var reach := sz.x * lerpf(0.62, 0.22, inner) * rng.randf_range(0.85, 1.15)
+		var rise := (sz.y - h) * lerpf(0.55, 1.05, inner) * rng.randf_range(0.85, 1.1)
+		if dry:
+			reach *= 0.95
+			rise *= 0.62
+		var w := sz.x * rng.randf_range(0.05, 0.075) * (0.7 if dry else 1.0)
+		var tone := rng.randf_range(0.8, 1.15)
+		var low := (Color(0.2, 0.14, 0.08) if dry else Color(0.1, 0.2, 0.09)) * tone
+		var tip := (Color(0.42, 0.31, 0.17) if dry else Color(0.26, 0.42, 0.17)) * tone
+		var twist := rng.randf_range(-1.2, 1.2) if dry else rng.randf_range(-0.3, 0.3)
+		var prev: Array = []
+		for s in 9:
+			var u := s / 8.0
+			var up := rise * (2.0 * u - 1.0 * u * u) if not dry else rise * (2.4 * u - 3.1 * u * u)
+			var c := Vector3(0.0, h * 0.87, 0.0) + dir * (r * 0.25 + reach * u) + Vector3.UP * up
+			var half := w * 0.5 * sin(PI * clampf(0.16 + 0.84 * u, 0.0, 1.0)) + 0.001
+			var across := side.rotated(dir, twist * u)
+			var row := [c - across * half, c - Vector3.UP * half * 0.45, c + across * half]
+			if s > 0:
+				var c0 := low.lerp(tip, (s - 1) / 8.0)
+				var c1 := low.lerp(tip, u)
+				for k in 2:
+					for v in [[prev[k], c0], [row[k], c1], [row[k + 1], c1], [prev[k], c0], [row[k + 1], c1], [prev[k + 1], c0]]:
+						st.set_color(v[1])
+						st.add_vertex(v[0])
+			prev = row
+	st.generate_normals()
+	st.commit(mesh)
+	if not _mats.has("leaf"):
+		var m := StandardMaterial3D.new()
+		m.vertex_color_use_as_albedo = true
+		m.vertex_color_is_srgb = true
+		m.roughness = 0.62
+		m.metallic_specular = 0.3
+		m.cull_mode = BaseMaterial3D.CULL_DISABLED
+		_mats["leaf"] = m
+	mesh.surface_set_material(2, _mats["leaf"])
+	return mesh
+
+
+# Тело вращения по точкам [радиус, высота]
+static func _lathe(st: SurfaceTool, rings: Array, n: int) -> void:
+	for k in rings.size() - 1:
+		for i in n:
+			var a0 := TAU * i / n
+			var a1 := TAU * (i + 1) / n
+			var p := [Vector3(cos(a0) * rings[k][0], rings[k][1], sin(a0) * rings[k][0]), Vector3(cos(a1) * rings[k][0], rings[k][1], sin(a1) * rings[k][0]),
+				Vector3(cos(a1) * rings[k + 1][0], rings[k + 1][1], sin(a1) * rings[k + 1][0]), Vector3(cos(a0) * rings[k + 1][0], rings[k + 1][1], sin(a0) * rings[k + 1][0])]
+			st.set_smooth_group(k)
+			for v in [p[0], p[2], p[1], p[0], p[3], p[2]]:
+				st.add_vertex(v)
+
+
 # ─── МАТЕРИАЛЫ МЕБЕЛИ ─────────────────────────────────────────────────────────
 
 const DRESSED := ["prop_table", "prop_chair", "prop_bed", "prop_wardrobe", "prop_cupboard", "prop_sofa", "prop_armchair", "prop_bookshelf", "prop_fridge", "prop_stove", "prop_kitchen_counter", "prop_toilet", "prop_sink", "prop_bathtub", "prop_bench", "prop_grandfather_clock", "prop_lamp_floor", "prop_mirror", "prop_mirror_broken", "prop_plant_pot", "prop_trash_bin", "railing_wood", "stairs_straight", "prop_crt_tv", "prop_painting", "prop_painting_moon", "prop_occult_altar", "prop_nightstand", "prop_dresser", "prop_crate", "prop_barrel"]

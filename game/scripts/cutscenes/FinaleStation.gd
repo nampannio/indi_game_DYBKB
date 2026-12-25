@@ -1,13 +1,14 @@
 extends Node3D
 
 # Финал в игре (Jan-ky; ставит Main на карте «Заправка»). Через несколько дней, пасмурный день.
-#   1. «Заплатить за бензин»: Итан стоит у отцовской машины, идёт к магазину, [ЛКМ / E] на двери,
-#      подходит к прилавку, [ЛКМ / E] → кат-сцена Finale "talk" («Вы были правы. Во всём»).
+#   1. «Заплатить за бензин»: Итан стоит у отцовской машины (в ней спит Сэм), идёт к магазину,
+#      [ЛКМ / E] на двери, подходит к прилавку, [ЛКМ / E] → кат-сцена Finale "talk"
+#      («Вы были правы. Во всём»). С витрины можно снять объявление о Сэме.
 #   2. «Уехать»: от двери магазина обратно к машине. На полпути из леса за заправкой:
 #      «Марта… Марта…», на опушке появляется чёрный олень.
 #        — олень попал в кадр (игрок обернулся) → Finale "secret";
 #        — дошёл и [ЛКМ / E] «Сесть в машину» → Finale "drive".
-#      После «КОНЕЦ» — главное меню.
+#      После «КОНЕЦ» — титры (Credits.gd) и главное меню.
 # Заправка Досыма (GasStation.gd) построена для кат-сцен, столкновений в ней нет: невидимые стены,
 # прилавок, полки и колонки ставит этот скрипт. Сам GasStation.gd не тронут.
 # Геймплею: сигнал ended(secret), поле phase, GameManager.get_meta("finale_secret").
@@ -17,13 +18,15 @@ signal ended(secret: bool)
 enum Phase { ARRIVE, SHOP, LEAVE, CALLED, END }
 
 const FINALE := "res://scenes/cutscenes/Finale.tscn"
+const CREDITS := "res://scenes/cutscenes/Credits.tscn"
+const SaveGame := preload("res://scripts/SaveGame.gd")
 const MENU := "res://scenes/Menu.tscn"
 const Fin := preload("res://scripts/cutscenes/Finale.gd")
 const Spot := preload("res://scripts/StorySpot.gd")
 const INTRO_SND := "res://assets/audio/intro/"
 const CUT_SND := "res://assets/audio/cutscenes/"
 
-const START := Vector3(13.0, 0.3, -3.8)       # у водительской двери, на островке
+const START := Vector3(12.7, 0.15, -1.1)      # у переднего крыла: сквозь лобовое стекло видно Сэма
 const OUTSIDE := Vector3(20.9, 0.15, -3.3)    # перед дверью магазина
 const INSIDE := Vector3(22.85, 0.2, -3.3)     # сразу за дверью
 const CALL_DIST := 5.2      # «на полпути»: столько метров остаётся до машины
@@ -40,6 +43,8 @@ var _door_out: Area3D
 var _door_in: Area3D
 var _counter: Area3D
 var _car_spot: Area3D
+var _poster_spot: Area3D
+var _poster: Node3D
 var _layer: CanvasLayer
 var _black: ColorRect
 var _sub: Control
@@ -57,7 +62,9 @@ func _ready() -> void:
 	station = GasStation.new()
 	station.build_environment = false
 	station.build_forest = true
+	station.clock = Fin.MORNING
 	add_child(station)
+	_poster = station.sam_poster()
 	car = Fin.father_car(self)
 	deer = Fin.forest_deer(self)
 	deer.visible = false
@@ -88,7 +95,8 @@ func _prepare() -> void:
 		var amb := get_parent().get_node_or_null(n) as AudioStreamPlayer
 		if amb:
 			amb.stop()
-	_place(START, Vector3(22.0, 0, -3.3))
+	# Первым делом — Сэм за стеклом: он здесь, он спит
+	_place(START, Fin.CAR_AT + Vector3(-0.3, 0, 0.1), -0.09)
 
 
 # Пасмурный день, как в кат-сцене Finale: луна общей сцены становится солнцем за облаками
@@ -203,6 +211,15 @@ func _on_exit() -> void:
 	_busy = false
 
 
+func _on_poster() -> void:
+	if _busy:
+		return
+	_enable(_poster_spot, false)
+	_poster.visible = false
+	_play(INTRO_SND + "map_paper.wav", -8.0)
+	_say("ИТАН", "Больше не нужно.", 2.4)
+
+
 func _on_pay() -> void:
 	if _busy or phase != Phase.SHOP:
 		return
@@ -258,10 +275,12 @@ func _finish(args: Dictionary, secret: bool) -> void:
 	for a in [_wind, _room, _radio, _voice]:
 		a.stop()
 	GameManager.set_meta("finale_secret", secret)
+	SaveGame.add_ending("turned" if secret else "away")
 	await Cutscene.overlay(self, FINALE, args)
 	_black.color.a = 1.0
+	await Cutscene.overlay(self, CREDITS, {"secret": secret})
 	ended.emit(secret)
-	preload("res://scripts/SaveGame.gd").clear()
+	SaveGame.clear()
 	GameManager.change_scene_fast(MENU)
 
 
@@ -273,8 +292,8 @@ func _lock(on: bool) -> void:
 		player.set("velocity", Vector3.ZERO)
 
 
-# Ставит игрока в точку лицом к look
-func _place(pos: Vector3, look: Vector3) -> void:
+# Ставит игрока в точку лицом к look; pitch — наклон головы
+func _place(pos: Vector3, look: Vector3, pitch: float = 0.0) -> void:
 	var player = GameManager.player_ref
 	if not is_instance_valid(player):
 		return
@@ -282,7 +301,7 @@ func _place(pos: Vector3, look: Vector3) -> void:
 	player.rotation.y = atan2(pos.x - look.x, pos.z - look.z)
 	var head = player.get("head")
 	if head is Node3D:
-		head.rotation.x = 0.0
+		head.rotation.x = pitch
 	player.set("velocity", Vector3.ZERO)
 
 
@@ -293,6 +312,7 @@ func _set_inside(inside: bool) -> void:
 	_enable(_car_spot, not inside and paid)
 	_enable(_door_in, inside)
 	_enable(_counter, inside)
+	_enable(_poster_spot, not inside and _poster.visible)
 	_wind.volume_db = -30.0 if inside else -18.0
 	if inside:
 		_room.play()
@@ -348,6 +368,10 @@ func _title() -> void:
 	tw.tween_property(card, "modulate:a", 0.0, 0.7)
 	tw.tween_property(_black, "color:a", 0.0, 1.2)
 	tw.tween_callback(card.queue_free)
+	tw.tween_interval(0.3)
+	tw.tween_callback(func() -> void:
+		if phase == Phase.ARRIVE and not _busy:
+			_say("ИТАН", "Сэм спит. Впервые за три недели.", 3.4))
 
 
 # ── Постройка ──
@@ -442,6 +466,7 @@ func _build_spots() -> void:
 	_door_in = _spot("Выйти на улицу", _on_exit, Vector3(22.22, 1.25, -3.3), Vector3(0.2, 2.3, 1.4))
 	_counter = _spot("Положить деньги на прилавок", _on_pay, Vector3(24.86, 1.45, 1.45), Vector3(0.9, 1.3, 2.6))
 	_car_spot = _spot("Сесть в машину", _on_car, Fin.CAR_AT + Vector3(0, 1.15, 0), Vector3(2.2, 2.3, 4.9))
+	_poster_spot = _spot("Снять объявление", _on_poster, GasStation.SAM_POSTER + Vector3(-0.12, 0, 0), Vector3(0.12, 0.6, 0.46))
 	for s in [_door_in, _counter, _car_spot]:
 		_enable(s, false)
 

@@ -60,6 +60,8 @@ void fragment() {
 """
 
 const SKIP_WINDOW := 3.0          # столько ждём второго нажатия
+const Subs := preload("res://scripts/Subtitles.gd")
+const SUB_WIDTH := 860.0
 
 static var _request_next := ""
 static var _request_args := {}
@@ -539,7 +541,7 @@ func letterbox(on: bool, dur: float = 0.8) -> void:
 # Субтитр: говорящий + строка
 func say(speaker: String, text: String, hold: float, thought: bool = false) -> void:
 	_speaker.text = speaker
-	_line.text = text
+	_line.text = Subs.balance(text, _line, SUB_WIDTH)
 	_line.add_theme_color_override("font_color", Color(0.72, 0.74, 0.78) if thought else Color(0.95, 0.95, 0.96))
 	if _sub_tween and _sub_tween.is_valid():
 		_sub_tween.kill()

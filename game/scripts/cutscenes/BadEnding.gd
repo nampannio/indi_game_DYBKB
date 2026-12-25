@@ -4,8 +4,11 @@ extends Cutscene
 # Череп выпадает из рук. Голоса снаружи разом смолкают. Темнота.
 # Последний кадр: дом Крейна, стол с четырьмя тарелками. На стуле «Отец» — что-то
 # в отцовской одежде, на «Старшем» — Сэм, на «Младшем» — Итан. Глаза пустые, руки на
-# столе. Во главе стола садится высокая чёрная фигура. Семья в сборе. КОНЕЦ.
+# столе. Во главе стола садится высокая чёрная фигура. Семья в сборе.
+# В темноте скребёт ручка. На полке над очагом снимок: зачёркнуты отец и оба брата,
+# нетронутым осталось одно лицо. КОНЕЦ.
 
+const PhotoView := preload("res://scripts/PhotoView.gd")
 const STAND := Vector3(-1.55, 1.62, 0.55)    # перед очагом Досыма: его полка-бревно не загораживает топку
 const CAM_A := Vector3(2.55, 1.95, 2.25)
 const CAM_B := Vector3(1.75, 1.7, 1.55)
@@ -144,6 +147,29 @@ func run() -> void:
 	await card("Семья в сборе.", "", 2.6, 1.4)
 	fade_out(2.0)
 	stop(drone, 2.5)
-	stop(fire2, 2.0)
+	fade(fire2, -30.0, 2.0)
 	await wait(2.6)
+	# Ручка по бумаге: три лица подряд
+	var snap: MeshInstance3D = house.snapshot
+	(snap.material_override as StandardMaterial3D).albedo_texture = load(PhotoView.FAMILY)
+	for k in 3:
+		sfx("pen_scratch", [-9.0, -6.0, -3.0][k], [1.06, 0.97, 0.9][k])
+		await wait(1.45)
+	var ember := OmniLight3D.new()
+	ember.light_color = Color(1.0, 0.62, 0.34)
+	ember.light_energy = 0.34
+	ember.omni_range = 1.6
+	add_child(ember)
+	ember.position = CraneHouse.SNAPSHOT + Vector3(0.55, 0.12, 0.34)
+	handheld = 0.15
+	# Сначала трое зачёркнутых, потом камера доезжает до того, кого не тронули
+	var at := CraneHouse.SNAPSHOT
+	shot(at + Vector3(0.33, 0.02, 0.05), at + Vector3(0.0, -0.005, 0.022), 24.0)
+	fade_in(0.9)
+	await wait(1.9)
+	glide(at + Vector3(0.27, 0.05, -0.045), at + Vector3(0.0, 0.043, -0.055), 2.8, 13.5)
+	await wait(3.3)
+	black(1.0)
+	stop(fire2, 0.05)
+	await wait(0.8)
 	await card("КОНЕЦ", "", 3.0, 1.2)

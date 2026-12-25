@@ -73,6 +73,12 @@ const T_DEER_EYES: float = 31.7 + GS_SHIFT
 const T_SWERVE: float = 32.3 + GS_SHIFT
 const T_GRAVEL: float = 32.95 + GS_SHIFT
 const T_CRASH: float = 33.6 + GS_SHIFT
+# Олень встал в свете фар: на один вдох время почти останавливается (_time_flow)
+const T_LEAP: float = T_SWERVE - 0.95
+const T_LAND: float = T_SWERVE - 0.42
+const T_STARE: float = T_SWERVE - 0.34
+const T_STARE_END: float = T_SWERVE - 0.02
+const STARE_FLOW: float = 0.2
 # 4. После удара
 const T_EARS: float = 37.0 + GS_SHIFT
 const T_WAKE: float = 38.2 + GS_SHIFT
@@ -174,7 +180,15 @@ const MONO := [
 	["grandma_rule_2", "Позовут по имени из леса — не отзывайся."],
 	["grandma_rule_3", "Почувствуешь, что кто-то идёт следом, — не оборачивайся."],
 ]
-const MONO_SHOTS := ["face", "window", "face", "close", "close", "close", "close", "close"]
+# Что в кадре, пока она говорит (_camera_mono):
+#   window  — ночной лес через дорогу; на словах про глаза на опушке открываются чьи-то глаза
+#   posters — «запоминает голоса тех, кого забрал»: мимо старых объявлений на стекле
+#   husband — «мой муж ушёл на голос сына»: объявление об Уолтере, за ним — она сама
+#   close   — правила: один медленный наезд на лицо, без склеек
+const MONO_SHOTS := ["face", "window", "posters", "husband", "close", "close", "close", "close"]
+const GS_EYES := Vector3(-7.4, 1.95, 0.75)     # опушка через дорогу: здесь открываются глаза
+const GS_EYES_ON := 6.75                       # «Глаза у него светятся…» — секунды от начала реплики
+const GS_EYES_OFF := 10.35
 const SAM_TAPE := "СЭМ · ЗАПИСЬ КАМЕРЫ 04"
 
 # ── Заправка (scripts/GasStation.gd): стоит далеко от шоссе с оленем, в своём лесу.
@@ -182,7 +196,7 @@ const SAM_TAPE := "СЭМ · ЗАПИСЬ КАМЕРЫ 04"
 const GS_ORIGIN := Vector3(0.0, 0.0, 1000.0)
 const GS_CAM_ARRIVE := Vector3(-7.5, 1.6, 9.0)      # через дорогу: видно навес, магазин и вывеску
 const GS_CAM_WINDOW := Vector3(21.1, 1.5, 2.66)     # снаружи у витрины: её лицо — в просвете между листами
-const GS_POSTER := Vector3(21.955, 1.5, 2.84)       # свежее объявление о Сэме на стекле
+const GS_POSTER := GasStation.SAM_POSTER       # свежее объявление о Сэме на стекле
 const GS_CAM_COUNTER := Vector3(24.05, 1.6, 1.3)    # Итан у прилавка
 const GS_CAM_LEAVE := Vector3(-6.0, 1.5, -8.0)      # через дорогу: машина уходит влево, магазин светится
 const GS_DOOR := Vector3(21.96, 1.6, -3.3)
@@ -238,6 +252,11 @@ var steam: CPUParticles3D
 var deer_root: Node3D
 var deer_eyes: Node3D
 var deer_eye_meshes: Array[MeshInstance3D] = []
+var deer_haze: Node3D              # пыль в свете фар: чёрный олень виден на ней силуэтом
+var wheel_hands: Node3D
+var cabin_fill: OmniLight3D
+var gs_eyes: Node3D
+var gs_ethan: PlayerModel          # Итан у прилавка, когда камера снаружи
 var hand_light: SpotLight3D
 var dropped_light: Node3D
 var forest_eyes: Node3D
@@ -332,6 +351,7 @@ var _prev_speed: float = 0.0
 var _mono_active := false          # монолог бабушки: часы раскадровки стоят
 var _mono_shot := ""
 var _mono_t := 0.0
+var _mono_close := 0.0
 
 func _ready() -> void:
 	name = "IntroCutscene"
@@ -373,7 +393,7 @@ func _process(delta: float) -> void:
 	if _finished:
 		return
 	if not _mono_active:
-		_t += delta
+		_t += delta * _time_flow()
 	if not _epilogue_only:
 		_run_timeline()
 	if _finished:
@@ -382,6 +402,9 @@ func _process(delta: float) -> void:
 		_run_epilogue()
 	if not _finished:
 		_update_scene(delta)
+
+func _time_flow() -> float:
+	return STARE_FLOW if _t >= T_STARE and _t < T_STARE_END else 1.0
 
 func _update_scene(delta: float) -> void:
 	_update_car(delta)
@@ -562,6 +585,7 @@ func _run_timeline() -> void:
 		engine_player = _sfx("engine_ext", -18.0, 1.0, true)
 		_fade_to(engine_player, -9.0, 1.4)
 		radio_player = _sfx("radio_static", -27.0, 1.0, true)
+		_show_time_card()
 	if _once("radio_swell", T_RADIO_CUT - 0.9):
 		_fade_to(radio_player, -18.0, 0.8)
 	if _once("radio_cut", T_RADIO_CUT):
@@ -570,7 +594,7 @@ func _run_timeline() -> void:
 		_sfx("radio_cut", -14.0)
 
 	# ─ 3. Фонари гаснут, олень, сигнал, тормоза, занос, валун ─
-	if _once("drive_thought", T_POV + 0.4):
+	if _once("drive_thought", T_POV - 2.3):
 		_say(THOUGHT, "«А вдруг слова старухи как-то связаны со смертью отца… и с тем, что Сэм пропал?»", 3.5)
 	if _once("pov", T_POV):
 		var outside := engine_player
@@ -583,12 +607,21 @@ func _run_timeline() -> void:
 		drone_player = _sfx("dread_drone", -22.0)
 		_fade_to(drone_player, -9.0, 3.0)
 	# Из леса прямо под фары выскакивает чёрный олень
-	if _once("deer_jump", T_SWERVE - 0.7):
+	if _once("deer_jump", T_LEAP + 0.05):
 		_sfx_res("res://assets/audio/cutscenes/hoof_ground_1.wav", -4.0, 1.1)
 		_sfx("sub_hit", -6.0)
-	if _once("deer_land", T_SWERVE - 0.3):
+	if _once("deer_land", T_LAND):
 		_sfx_res("res://assets/audio/cutscenes/hoof_ground_3.wav", -3.0)
+	# Мир глохнет, остаётся одно сердце и голос бабушки: «…не останавливайся». Он жмёт на тормоз
+	if _once("stare", T_STARE):
+		_set_muffle(320.0, 0.06)
+		_fade_to(engine_player, -24.0, 0.08)
+		_fade_to(drone_player, -26.0, 0.08)
+		_sfx_res("res://assets/audio/cutscenes/heartbeat_slow.wav", -5.0, 1.0, false, BUS_MASTER)
+		_sfx_res(MONO_VOICE + "grandma_rule_1.wav", -7.0, 0.97, false, BUS_VERB, 2.86)
 	if _once("swerve", T_SWERVE):
+		_set_muffle(20000.0, 0.05)
+		_fade_to(engine_player, -6.0, 0.05)
 		_sfx("tire_screech", -2.0)
 		_sfx("brake_squeal", -7.0)
 		if engine_player:
@@ -905,6 +938,9 @@ func _update_deer() -> void:
 	var tilt := 0.0
 	var eyes := false
 	var pos := DEER_POS
+	var yaw := 0.0
+	var lean := 0.0
+	var dust := 0.0
 	if _epi_t0 < 0.0:
 		if _t < T_EJECT:
 			show = true
@@ -913,26 +949,34 @@ func _update_deer() -> void:
 			eyes = _t >= T_EYES_TAPE
 			if _t >= T_JUMP_TAPE:
 				pos = DEER_JUMP_POS
-		elif _t >= T_SWERVE - 0.75 and _t < T_CRASH:
-			# Чёрный олень выскакивает из леса прямо под фары и перелетает дорогу
+		elif _t >= T_LEAP and _t < T_CRASH:
+			# Чёрный олень выскакивает из леса прямо под фары, встаёт и смотрит. Человеческими глазами
 			show = true
-			var u := clampf((_t - (T_SWERVE - 0.75)) / 0.95, 0.0, 1.0)
-			pos = Vector3(lerpf(5.4, -1.8, u), sin(u * PI) * 0.55, DEER_POS.z + 0.8)
-			eyes = u > 0.2
+			var u := clampf((_t - T_LEAP) / (T_LAND - T_LEAP), 0.0, 1.0)
+			pos = Vector3(lerpf(7.6, 0.25, u), sin(u * PI) * 0.75, DEER_POS.z + 0.8)
+			eyes = u > 0.55
+			var to_car := car.global_position - pos
+			yaw = lerp_angle(deg_to_rad(-82.0), atan2(to_car.x, to_car.z), smoothstep(0.55, 1.0, u))
+			lean = -14.0 * sin(u * PI)
+			dust = smoothstep(0.35, 1.0, u)
 		elif _in_flashback():
 			show = true
 			rear = 1.0
 			tilt = 1.0
 			eyes = true
 	deer_root.visible = show
+	deer_haze.visible = dust > 0.0
 	if not show:
 		return
+	if dust > 0.0:
+		CutsceneKit.face_haze(deer_haze, pos, cam.global_position)
+		deer_haze.scale = Vector3.ONE * lerpf(0.6, 1.0, dust)
 	# Пивот у копыт: силуэт откидывается назад, вытягивается вверх и склоняет «голову»
 	deer_root.position = pos
-	deer_root.rotation.z = deg_to_rad(-16.0) * rear + deg_to_rad(24.0) * tilt
+	deer_root.rotation = Vector3(deg_to_rad(lean), yaw, deg_to_rad(-16.0) * rear + deg_to_rad(24.0) * tilt)
 	deer_root.scale = Vector3(1.0 - 0.15 * rear, 1.0 + 0.3 * rear, 1.0)
 	deer_eyes.visible = eyes
-	var big := 2.2 if (_t < T_EJECT or _in_flashback()) else 1.0
+	var big := 2.2 if (_t < T_EJECT or _in_flashback()) else 1.05
 	for m in deer_eye_meshes:
 		m.scale = Vector3(0.62, 0.36, 0.3) * big
 
@@ -1000,6 +1044,8 @@ func _update_cockpit(delta: float) -> void:
 	var accel := (speed - _prev_speed) / delta if delta > 0.0 else 0.0
 	_prev_speed = speed
 	var shot := _shot()
+	wheel_hands.visible = shot == "pov"
+	cabin_fill.visible = shot == "pov" or shot == "wake"
 	if (shot != "pov" and shot != "wake") or delta <= 0.0:
 		return
 	speed_needle.rotation.y = deg_to_rad(lerpf(120.0, -120.0, clampf(speed * 3.6 / 200.0, 0.0, 1.0)))
@@ -1007,6 +1053,7 @@ func _update_cockpit(delta: float) -> void:
 	if _t >= T_SWERVE:
 		steer = deg_to_rad(150.0) * smoothstep(T_SWERVE, T_SWERVE + 0.3, _t) - deg_to_rad(70.0) * smoothstep(T_SWERVE + 0.45, T_CRASH, _t)
 	wheel_spin.rotation.y = steer
+	wheel_hands.rotation.y = steer * 0.3
 	# Ёлочка под зеркалом: торможение бросает её вперёд, занос — вбок
 	var lateral := 8.0 if (_t > T_SWERVE and _t < T_CRASH) else 0.0
 	var force := Vector2(-accel, lateral) / 0.12
@@ -1140,9 +1187,15 @@ func _camera_pov() -> void:
 		cam.rotate_object_local(Vector3.BACK, deg_to_rad(9.0) * sin(s * PI))
 	# Итан задумался и перестал смотреть на дорогу — взгляд уходит вниз и вбок,
 	# пока олень не выскакивает в свете фар
-	var distract := smoothstep(T_POV + 1.4, T_POV + 2.8, _t) * (1.0 - smoothstep(T_SWERVE - 0.8, T_SWERVE - 0.6, _t))
+	var distract := smoothstep(T_POV + 1.4, T_POV + 2.8, _t) * (1.0 - smoothstep(T_LEAP, T_LEAP + 0.22, _t))
 	cam.rotate_object_local(Vector3.UP, deg_to_rad(7.0) * distract)
 	cam.rotate_object_local(Vector3.RIGHT, deg_to_rad(-8.0) * distract)
+	# Они смотрят друг на друга: всё вокруг пропадает, остаются его глаза
+	var stare := smoothstep(T_LAND, T_STARE_END, _t) * (1.0 - smoothstep(T_SWERVE, T_SWERVE + 0.16, _t))
+	if stare > 0.0:
+		var to_deer := cam.global_transform.looking_at(deer_root.global_position + Vector3(0.0, 1.75, 0.0), Vector3.UP).basis
+		cam.global_transform.basis = cam.global_transform.basis.orthonormalized().slerp(to_deer.orthonormalized(), 0.85 * stare)
+		cam.fov = lerpf(70.0, 33.0, stare)
 	# Руль рванул — голову бросает вперёд
 	var brake := smoothstep(T_SWERVE, T_SWERVE + 0.3, _t)
 	cam.rotate_object_local(Vector3.RIGHT, deg_to_rad(-3.5) * brake)
@@ -1524,6 +1577,26 @@ func _build_car() -> void:
 	speed_needle = car_body.speed_needle
 	freshener = car_body.freshener
 
+	# Руки Итана на руле («без десяти два»): крутятся вслед за ним, но не до конца
+	wheel_hands = Node3D.new()
+	(wheel_spin.get_parent() as Node3D).add_child(wheel_hands)
+	for left in [true, false]:
+		var hand := CutsceneCast.hand(left)
+		var s := -1.0 if left else 1.0
+		wheel_hands.add_child(hand)
+		hand.transform = Transform3D(Basis.looking_at(Vector3(-0.3 * s, -0.5, -0.8), Vector3.UP), Vector3(0.15 * s, 0.026, -0.07))
+		hand.curl = 0.95
+	wheel_hands.visible = false
+	# Слабый свет неба в салоне: без него руль, руки и торпедо сливаются в чёрное пятно
+	cabin_fill = OmniLight3D.new()
+	cabin_fill.light_color = Color(0.55, 0.65, 0.85)
+	cabin_fill.light_energy = 0.22
+	cabin_fill.light_specular = 0.0
+	cabin_fill.omni_range = 1.3
+	cabin_fill.position = EthanCar.EYE + Vector3(0.1, 0.1, 0.12)
+	cabin_fill.visible = false
+	car.add_child(cabin_fill)
+
 	headlight_l = _make_headlight(EthanCar.HEAD_L, true)
 	headlight_r = _make_headlight(EthanCar.HEAD_R, false)
 
@@ -1548,33 +1621,44 @@ func _make_headlight(at: Vector3, shadows: bool) -> SpotLight3D:
 func _build_steam() -> CPUParticles3D:
 	var p := CPUParticles3D.new()
 	p.emitting = false
-	p.amount = 36
-	p.lifetime = 2.4
+	p.amount = 44
+	p.lifetime = 3.0
 	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
-	p.emission_sphere_radius = 0.35
-	p.direction = Vector3(0.0, 1.0, 0.0)
-	p.spread = 25.0
-	p.gravity = Vector3(0.0, 0.4, 0.0)
-	p.initial_velocity_min = 0.5
-	p.initial_velocity_max = 1.2
-	p.scale_amount_min = 0.8
-	p.scale_amount_max = 1.8
+	p.emission_sphere_radius = 0.22
+	p.direction = Vector3(0.12, 1.0, 0.0)
+	p.spread = 16.0
+	p.gravity = Vector3(0.12, 0.35, 0.0)
+	p.initial_velocity_min = 0.45
+	p.initial_velocity_max = 1.05
+	p.angle_max = 360.0
+	p.angular_velocity_min = -22.0
+	p.angular_velocity_max = 22.0
+	p.scale_amount_min = 0.9
+	p.scale_amount_max = 1.7
+	var grow := Curve.new()
+	grow.add_point(Vector2(0.0, 0.3))
+	grow.add_point(Vector2(1.0, 1.0))
+	p.scale_amount_curve = grow
 	var ramp := Gradient.new()
-	ramp.set_color(0, Color(0.62, 0.66, 0.72, 0.22))
-	ramp.set_color(1, Color(0.62, 0.66, 0.72, 0.0))
+	ramp.set_color(0, Color(0.36, 0.38, 0.42, 0.0))
+	ramp.add_point(0.12, Color(0.36, 0.38, 0.42, 0.2))
+	ramp.add_point(0.45, Color(0.26, 0.28, 0.33, 0.1))
+	ramp.set_color(ramp.get_point_count() - 1, Color(0.18, 0.2, 0.25, 0.0))
 	p.color_ramp = ramp
 
-	# Мягкое круглое облачко вместо квадратной частицы
-	var puff := Gradient.new()
-	puff.set_color(0, Color(1.0, 1.0, 1.0, 1.0))
-	puff.set_color(1, Color(1.0, 1.0, 1.0, 0.0))
-	var puff_tex := GradientTexture2D.new()
-	puff_tex.gradient = puff
-	puff_tex.fill = GradientTexture2D.FILL_RADIAL
-	puff_tex.fill_from = Vector2(0.5, 0.5)
-	puff_tex.fill_to = Vector2(1.0, 0.5)
-	puff_tex.width = 64
-	puff_tex.height = 64
+	# Рваный клок пара: шум, гаснущий к краям
+	var noise := FastNoiseLite.new()
+	noise.seed = 12
+	noise.frequency = 0.045
+	noise.fractal_octaves = 4
+	var img := Image.create(96, 96, false, Image.FORMAT_RGBA8)
+	for y in 96:
+		for x in 96:
+			var d := Vector2(x - 47.5, y - 47.5).length() / 48.0
+			var wisp := clampf(noise.get_noise_2d(x, y) * 1.5 + 0.55, 0.0, 1.0)
+			img.set_pixel(x, y, Color(1, 1, 1, wisp * pow(maxf(0.0, 1.0 - d), 1.3)))
+	img.generate_mipmaps()
+	var puff_tex := ImageTexture.create_from_image(img)
 
 	var mat := StandardMaterial3D.new()
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -1598,8 +1682,24 @@ func _build_station() -> void:
 	station.build_environment = false     # небо, туман и луна — общие с шоссе
 	station.position = GS_ORIGIN
 	add_child(station)
-	_build_sam_poster()
+	# Свежее объявление среди старых пожелтевших «ПРОПАЛ»: Итан видит брата на стекле
+	station.sam_poster()
 	_build_counter_props()
+	gs_eyes = Node3D.new()
+	gs_eyes.position = GS_EYES
+	gs_eyes.rotation.y = PI * 0.5
+	station.add_child(gs_eyes)
+	for x in [-0.075, 0.075]:
+		var eye := _make_eye(Vector3(x, 0.0, 0.0))
+		eye.scale = Vector3(0.8, 0.5, 0.4)
+		gs_eyes.add_child(eye)
+	gs_eyes.visible = false
+	gs_ethan = CutsceneCast.ethan()
+	station.add_child(gs_ethan)
+	gs_ethan.position = Vector3(GS_CAM_COUNTER.x - 0.08, 0.2, GS_CAM_COUNTER.z)
+	gs_ethan.rotation.y = PI * 0.5
+	CutsceneCast.pose(gs_ethan, CutsceneCast.stand())
+	gs_ethan.visible = false
 	# К колонке: по своей полосе, плавно вправо через съезд, вдоль островка
 	var arrive: Array = [Vector2(1.75, 36.0)]
 	arrive.append_array(_bezier(Vector2(1.75, 18.0), Vector2(1.75, 9.0), Vector2(11.6, 8.0), Vector2(11.6, -3.4), 28))
@@ -1610,36 +1710,6 @@ func _build_station() -> void:
 	gs_leave_path = _make_path(leave)
 	gs_attr = CameraAttributesPractical.new()
 	gs_attr.dof_blur_amount = 0.09
-
-# Свежее объявление среди старых пожелтевших «ПРОПАЛ»: Итан видит брата на стекле
-func _build_sam_poster() -> void:
-	var root := Node3D.new()
-	root.name = "SamPoster"
-	root.position = GS_POSTER
-	root.rotation.x = 0.025
-	station.add_child(root)
-	root.add_child(_box(Vector3(0.006, 0.46, 0.34), Vector3.ZERO, _mat(Color(0.84, 0.84, 0.8), 0.9)))
-	var tape_mat := _mat(Color(0.7, 0.68, 0.55), 0.5)
-	for c in [Vector2(0.21, 0.15), Vector2(0.21, -0.15), Vector2(-0.21, 0.15), Vector2(-0.21, -0.15)]:
-		root.add_child(_box(Vector3(0.007, 0.035, 0.06), Vector3(-0.0005, c.x, c.y), tape_mat))
-	# Фото — ксерокопия: тёмный квадрат, светлая голова и плечи
-	root.add_child(_box(Vector3(0.007, 0.17, 0.15), Vector3(-0.001, 0.03, 0.0), _mat(Color(0.07, 0.07, 0.07), 0.9)))
-	var face := MeshInstance3D.new()
-	var sm := SphereMesh.new()
-	sm.radius = 0.5
-	sm.height = 1.0
-	face.mesh = sm
-	face.material_override = _mat(Color(0.38, 0.37, 0.34), 0.9)
-	face.scale = Vector3(0.002, 0.07, 0.052)
-	face.position = Vector3(-0.0045, 0.05, 0.0)
-	root.add_child(face)
-	root.add_child(_box(Vector3(0.002, 0.045, 0.12), Vector3(-0.0045, -0.025, 0.0), _mat(Color(0.3, 0.29, 0.27), 0.9)))
-	var ink := Color(0.06, 0.04, 0.035)
-	var at := GS_POSTER + Vector3(-0.006, 0.0, 0.0)
-	station._text("ПРОПАЛ ЧЕЛОВЕК", at + Vector3(0.0, 0.175, 0.0), -PI * 0.5, 0.036, ink, 3)
-	station._text("СЭМ", at + Vector3(0.0, -0.09, 0.0), -PI * 0.5, 0.04, ink, 2)
-	station._text("Видели его?", at + Vector3(0.0, -0.14, 0.0), -PI * 0.5, 0.022, ink)
-	station._text("Сообщите в полицию округа", at + Vector3(0.0, -0.18, 0.0), -PI * 0.5, 0.017, Color(0.35, 0.05, 0.04))
 
 # Три бутылки газировки (из них потом и будут броски в игре) и карта с кругом посреди леса
 func _build_counter_props() -> void:
@@ -1780,6 +1850,8 @@ func _update_station() -> void:
 		look = GS_ORIGIN + GS_MAP_POS
 	elif _t < T_GS_LEAVE:
 		look = GS_ORIGIN + GS_WINDOW_DARK
+	if _mono_active:
+		look = GS_ORIGIN + GS_CAM_COUNTER      # что бы ни показывала камера, говорит она Итану
 	station.cashier.set_look_target(look)
 	# Бутылки встают на прилавок по одной и уходят в рюкзак; карта выезжает из-под руки
 	for i in gs_bottles.size():
@@ -1833,6 +1905,8 @@ func _monologue() -> void:
 		await _wait_own(d + (0.9 if i < 4 else 0.45))
 	_mono_active = false
 	_mono_shot = ""
+	gs_eyes.visible = false
+	gs_ethan.visible = false
 	_t = T_GS_TAKE - 0.6
 
 func _mono_line(id: String, line: String) -> float:
@@ -1850,21 +1924,39 @@ func _mono_line(id: String, line: String) -> float:
 func _camera_mono(delta: float) -> void:
 	_mono_t += delta
 	cam.attributes = null
+	gs_eyes.visible = _mono_shot == "window" and _mono_t > GS_EYES_ON and _mono_t < GS_EYES_OFF and absf(_mono_t - 9.1) > 0.07
+	gs_ethan.visible = _mono_shot == "posters" or _mono_shot == "husband"
 	var head := station.cashier.get_head_position()
 	var base := GS_ORIGIN + GS_CAM_COUNTER
 	var drift := Vector3(sin(_mono_t * 0.7) * 0.01, sin(_mono_t * 1.1) * 0.006, 0.0)
 	match _mono_shot:
 		"window":
-			# Пока она говорит о лесе и олене — за окном чёрный лес
-			cam.fov = 44.0
-			cam.global_position = base + Vector3(-0.1, 0.02, -0.15) + drift
-			cam.look_at(GS_ORIGIN + GS_WINDOW_DARK + Vector3(0.0, 0.0, 0.3 * sin(_mono_t * 0.2)), Vector3.UP)
+			# Пока она говорит о лесе и олене — взгляд уходит за стекло, на тёмную опушку через дорогу
+			var u := smoothstep(0.0, GS_EYES_ON + 1.5, _mono_t)
+			cam.fov = lerpf(38.0, 7.5, u)
+			cam.global_position = GS_ORIGIN + Vector3(23.6, 1.72, 0.9) + drift * 0.4
+			cam.look_at(GS_ORIGIN + GS_EYES + Vector3(0.0, lerpf(-0.9, 0.05, u), lerpf(-1.4, 0.1, u)), Vector3.UP)
 		"face":
 			cam.fov = lerpf(38.0, 33.0, clampf(_mono_t / 10.0, 0.0, 1.0))
 			cam.global_position = base + Vector3(0.1, -0.03, 0.05) + drift
 			cam.look_at(head + Vector3(0.0, -0.02, 0.0), Vector3.UP)
+		"posters":
+			var z := lerpf(-2.35, 0.7, clampf(_mono_t / 13.0, 0.0, 1.0))
+			cam.fov = 36.0
+			cam.global_position = GS_ORIGIN + Vector3(20.85, 1.54, z) + drift
+			cam.look_at(GS_ORIGIN + Vector3(21.95, 1.5, z + 0.12), Vector3.UP)
+			_gs_focus(1.5, 1.6)
+		"husband":
+			# В конце она видна в просвете: слева на стекле её муж, справа — Сэм
+			var sheet := station.walter_poster.global_position
+			var pull := smoothstep(2.9, 5.2, _mono_t)
+			cam.fov = lerpf(33.0, 17.5, smoothstep(2.0, 9.2, _mono_t))
+			cam.global_position = Vector3(sheet.x - 0.98, lerpf(sheet.y + 0.05, GS_ORIGIN.y + 1.52, pull), GS_ORIGIN.z + lerpf(2.42, 2.73, pull)) + drift * 0.6
+			cam.look_at(sheet.lerp(head, pull), Vector3.UP)
+			_gs_focus(lerpf(1.3, 7.0, pull), lerpf(1.2, 3.0, pull), pull)
 		"close":
-			cam.fov = lerpf(31.0, 26.0, clampf(_mono_t / 6.0, 0.0, 1.0))
+			_mono_close += delta
+			cam.fov = lerpf(33.0, 19.0, clampf(_mono_close / 19.0, 0.0, 1.0))
 			cam.global_position = base + Vector3(0.16, -0.02, 0.09) + drift
 			cam.look_at(head + Vector3(0.0, -0.03, 0.0), Vector3.UP)
 		_:
@@ -1900,10 +1992,13 @@ func _camera_gs_window() -> void:
 	cam.fov = 44.0
 	cam.global_position = GS_ORIGIN + GS_CAM_WINDOW + Vector3(0.05 * e, 0.0, 0.0)
 	cam.look_at((GS_ORIGIN + GS_POSTER).lerp(station.cashier.get_head_position(), pull), Vector3.UP)
-	# Фокус: сначала лист на стекле, потом — кассирша за ним
+	_gs_focus(lerpf(1.3, 7.0, pull), lerpf(1.2, 3.0, pull), pull)
+
+# Фокус: дальше far — размыто; pull переводит резкость с листа на стекле вглубь магазина
+func _gs_focus(far: float, soft: float, pull := 0.0) -> void:
 	gs_attr.dof_blur_far_enabled = true
-	gs_attr.dof_blur_far_distance = lerpf(1.3, 7.0, pull)
-	gs_attr.dof_blur_far_transition = lerpf(1.2, 3.0, pull)
+	gs_attr.dof_blur_far_distance = far
+	gs_attr.dof_blur_far_transition = soft
 	gs_attr.dof_blur_near_enabled = pull > 0.02
 	gs_attr.dof_blur_near_distance = lerpf(0.2, 2.4, pull)
 	gs_attr.dof_blur_near_transition = 1.0
@@ -1957,6 +2052,12 @@ func _build_deer() -> void:
 	deer_root.add_child(model)
 	model.call("show_eyes", false)
 
+	# Пыль на просёлке в свете фар и холодный контур по рогам и спине
+	deer_haze = CutsceneKit.haze(self, Vector2(13.0, 7.5), 0.9)
+	var lit := CutsceneKit.add_mat(Color(0.62, 0.55, 0.4, 0.34))
+	(deer_haze.get_child(0) as MeshInstance3D).material_override = lit
+	deer_haze.visible = false
+
 	deer_eyes = Node3D.new()
 	deer_eyes.visible = false
 	body.add_child(deer_eyes)
@@ -1979,21 +2080,21 @@ func _make_eye(pos: Vector3) -> MeshInstance3D:
 		eye_mesh.height = 0.1
 		var mat := StandardMaterial3D.new()
 		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		mat.albedo_color = Color(0.9, 0.88, 0.84)       # белки: «не как у зверя, а как у человека»
+		mat.albedo_color = Color(0.74, 0.7, 0.62)       # белки: «не как у зверя, а как у человека»
 		eye_mesh.material = mat
 	var eye := MeshInstance3D.new()
 	eye.mesh = eye_mesh
 	eye.position = pos
 	var pupil := MeshInstance3D.new()
 	var pm := SphereMesh.new()
-	pm.radius = 0.022
-	pm.height = 0.044
+	pm.radius = 0.029
+	pm.height = 0.058
 	var pmat := StandardMaterial3D.new()
 	pmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	pmat.albedo_color = Color(0.04, 0.03, 0.03)
+	pmat.albedo_color = Color(0.05, 0.032, 0.022)
 	pm.material = pmat
 	pupil.mesh = pm
-	pupil.position = Vector3(0.0, 0.0, 0.034)
+	pupil.position = Vector3(0.0, 0.0, 0.028)
 	eye.add_child(pupil)
 	return eye
 
@@ -2347,12 +2448,12 @@ func _build_overlay() -> void:
 	var date_title := _make_label("ДОРОГА", 42, Color(0.92, 0.93, 0.95))
 	date_title.add_theme_font_override("font", VHSOverlay.tracked_font(6))
 	title_box.add_child(date_title)
-	title_place = _make_label("Дорога к отцовскому дому была долгой. По пути кончился бензин…", 18, Color(0.62, 0.66, 0.74))
+	title_place = _make_label("Дорога к отцовскому дому была долгой. По пути кончился бензин…", 23, Color(0.7, 0.73, 0.8))
 	title_box.add_child(title_place)
 	layer.add_child(title_box)
 
 	# Подпись времени поверх кадра шоссе: прошло полтора часа
-	time_card = _make_label("", 18, Color(0.74, 0.77, 0.84))
+	time_card = _make_label("23:06. ШОССЕ ЧЕРЕЗ БЛЭК-ПАЙН", 21, Color(0.78, 0.81, 0.87))
 	time_card.add_theme_font_override("font", VHSOverlay.tracked_font(3))
 	time_card.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	time_card.anchor_left = 0.06
@@ -2469,7 +2570,7 @@ func _say(speaker: String, line: String, hold: float) -> void:
 	if speaker == "ИТАН" or speaker == THOUGHT:   # Сэм и шёпот в прологе — в tape_whisper / voice_call / whisper_behind
 		hold = maxf(hold, preload("res://scripts/GameVoice.gd").play(self, line) + 0.3)
 	speaker_label.text = speaker
-	line_label.text = line
+	line_label.text = preload("res://scripts/Subtitles.gd").balance(line, line_label, 860.0)
 	if _sub_tween and _sub_tween.is_valid():
 		_sub_tween.kill()
 	sub_box.modulate.a = 0.0
@@ -2638,11 +2739,12 @@ func _looped(stream: AudioStream) -> AudioStream:
 		return mp3
 	return stream
 
-func _fade_to(p: AudioStreamPlayer, db: float, duration: float) -> void:
+# Звук без повтора удаляет себя сам, поэтому p может быть уже освобождён: тип не указан нарочно
+func _fade_to(p, db: float, duration: float) -> void:
 	if is_instance_valid(p):
 		create_tween().tween_property(p, "volume_db", db, duration)
 
-func _fade_out(p: AudioStreamPlayer, fade: float, delay: float = 0.0) -> void:
+func _fade_out(p, fade: float, delay: float = 0.0) -> void:
 	if not is_instance_valid(p):
 		return
 	var tw := create_tween()
@@ -2651,7 +2753,7 @@ func _fade_out(p: AudioStreamPlayer, fade: float, delay: float = 0.0) -> void:
 	tw.tween_property(p, "volume_db", -60.0, fade)
 	tw.tween_callback(p.queue_free)
 
-func _stop(p: AudioStreamPlayer) -> void:
+func _stop(p) -> void:
 	if is_instance_valid(p):
 		p.stop()
 		p.queue_free()

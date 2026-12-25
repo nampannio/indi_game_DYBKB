@@ -32,6 +32,10 @@ const CHAPTERS := {
 
 const ENTRIES := ["ch3b", "ch5"]
 
+# Концовки: уехал, обернулся, ответил голосам. Какие уже видел игрок, помнит отдельный файл:
+# новая игра и финал его не стирают
+const ENDINGS := ["away", "turned", "family"]
+
 # Глава 3 идёт на той же карте сразу после подвала: подвал готовится, но не проигрывается
 static var skip_basement := false
 # Точка внутри карты («ch3b» — бегство из дома, «ch5» — у очага): её скрипт сам забирает и стирает
@@ -124,6 +128,23 @@ static func clear() -> void:
 	playing = ""
 	if FileAccess.file_exists(_path()):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(_path()))
+
+
+static func endings() -> Array:
+	var cfg := ConfigFile.new()
+	if cfg.load(_path().replace("save", "endings")) != OK:
+		return []
+	return Array(cfg.get_value("game", "endings", [])).filter(func(e): return e in ENDINGS)
+
+
+static func add_ending(id: String) -> void:
+	var seen := endings()
+	if id not in ENDINGS or id in seen:
+		return
+	seen.append(id)
+	var cfg := ConfigFile.new()
+	cfg.set_value("game", "endings", seen)
+	cfg.save(_path().replace("save", "endings"))
 
 
 static func open(id: String) -> void:

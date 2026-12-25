@@ -200,6 +200,7 @@ func _ready() -> void:
 		is_powered = bool(get_meta("is_powered"))
 
 	_find_hinge()
+	set_physics_process(false)
 	_setup_door_audio()
 	_update_meter_visual(is_powered)
 
@@ -736,7 +737,7 @@ func get_interaction_hint() -> String:
 
 	if is_hatch:
 		if _is_level_2():
-			return "[] Земной люк заперт снаружи"
+			return "Люк заперт снаружи"
 		return "[ЛКМ / RT]  Открыть люк"
 
 	return "[ЛКМ / RT] Открыть    [Колесико] Приоткрыть"
@@ -1311,6 +1312,7 @@ func _toggle_simple_door(opener: Node3D = null) -> void:
 	tween.tween_property(target_rot_node, "rotation_degrees:y", current_open_angle, 0.45).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	tween.tween_callback(func(): is_animating = false)
 
+	_let_player_through()
 	GameManager.notify_door_opened(self, is_open)
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -1367,8 +1369,77 @@ func stealth_peek_adjust(step_degrees: float, actor: Node3D = null) -> bool:
 	# Очень тихий шепот петель без привлечения внимания врагов
 	_play_quiet_peek_sfx(absf(current_open_angle) > absf(old_angle))
 
+	_let_player_through()
 	GameManager.notify_door_opened(self, is_open)
 	return true
+
+# ──────────────────────────────────────────────────────────────────────────────
+#  Открытая створка не стена. В узком коридоре она перегораживала проход, и Итан
+#  упирался в собственную дверь. Теперь он отводит её плечом, а когда дальше некуда —
+#  просто проходит. Закрытая дверь держит, как раньше.
+# ──────────────────────────────────────────────────────────────────────────────
+const PUSH_FROM := 40.0        # толкать к закрытию — не дальше этого угла
+const PUSH_TO := 126.0         # дальше створка врезалась бы в косяк
+const BODY_R := 0.26           # радиус капсулы игрока
+
+var _leaf: Array[PhysicsBody3D] = []
+var _leaf_len := 0.0
+var _guest: PhysicsBody3D = null
+var _creak_t := 0.0
+
+func _let_player_through() -> void:
+	if is_hatch or not is_instance_valid(hinge_node):
+		return
+	if _leaf.is_empty():
+		for b in hinge_node.find_children("*", "PhysicsBody3D", true, false):
+			_leaf.append(b)
+			for c in b.find_children("*", "CollisionShape3D", false, false):
+				var box := (c as CollisionShape3D).shape as BoxShape3D
+				if box:
+					_leaf_len = maxf(_leaf_len, box.size.x)
+	var p := GameManager.player_ref as PhysicsBody3D
+	if _leaf.is_empty() or not is_instance_valid(p):
+		return
+	if _guest != p:
+		_guest = p
+		for b in _leaf:
+			p.add_collision_exception_with(b)
+	set_physics_process(true)
+
+func _physics_process(delta: float) -> void:
+	if not is_instance_valid(_guest) or not is_instance_valid(hinge_node) or _leaf.is_empty() or not is_instance_valid(_leaf[0]):
+		_guest = null
+		set_physics_process(false)
+		return
+	var v: Vector3 = (hinge_node.get_parent() as Node3D).global_transform.affine_inverse() * _guest.global_position - hinge_node.position
+	var ang := deg_to_rad(hinge_node.rotation_degrees.y)
+	var along := v.x * cos(ang) - v.z * sin(ang)
+	var side := -v.x * sin(ang) - v.z * cos(ang)      # > 0 — игрок с той стороны, куда створка уходит при росте угла
+	var need := BODY_R + 0.09
+	var near := along > -0.1 and along < _leaf_len + 0.12 and absf(side) < need and absf(v.y) < 1.6
+	if not is_open and not is_animating:
+		# Закрылась: снова держит, как только он вышел из проёма
+		if not near:
+			for b in _leaf:
+				_guest.remove_collision_exception_with(b)
+			_guest = null
+			set_physics_process(false)
+		return
+	if is_animating or not is_open or not near or along < 0.12:
+		return
+	var turn := rad_to_deg(asin(clampf((need - absf(side)) / along, 0.0, 1.0))) * (-1.0 if side > 0.0 else 1.0)
+	turn = clampf(turn, -210.0 * delta, 210.0 * delta)
+	var sgn := -1.0 if hinge_node.rotation_degrees.y < 0.0 else 1.0
+	var cur := absf(hinge_node.rotation_degrees.y)
+	var to := clampf(cur + turn * sgn, minf(cur, PUSH_FROM), maxf(cur, PUSH_TO))
+	if absf(to - cur) < 0.05:
+		return
+	hinge_node.rotation_degrees.y = to * sgn
+	current_open_angle = to * sgn
+	_creak_t -= delta
+	if _creak_t <= 0.0:
+		_creak_t = 0.9
+		_play_quiet_peek_sfx(turn * sgn > 0.0)
 
 # ──────────────────────────────────────────────────────────────────────────────
 #  Координаты замочной скважины для подглядывания [C]
@@ -1512,7 +1583,7 @@ func open_by_enemy(enemy_node: Node3D) -> bool:
 		_play_locked_sound()
 		return false
 
-	if is_open:
+	if is_open and (is_animating or absf(current_open_angle) > 60.0):
 		return true
 	is_animating = true
 	is_open = true
@@ -1534,6 +1605,10 @@ func open_by_enemy(enemy_node: Node3D) -> bool:
 		var local_e = global_transform.affine_inverse() * enemy_node.global_position
 		if local_e.z < 0.0:
 			swing_sign = -1.0
+	if absf(current_open_angle) > 5.0:
+		swing_sign = signf(current_open_angle)     # щель уже есть: бьёт дальше в ту же сторону
+	current_open_angle = 110.0 * swing_sign
+	_let_player_through()
 
 	_play_door_sound(true, 1.4) # Громкий скрип/удар
 

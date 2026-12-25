@@ -19,10 +19,13 @@ enum Fuel { NONE, WOOD, KEROSENE }
 
 const CRANE := "res://scenes/cutscenes/Ch5Crane.tscn"
 const DAWN := "res://scenes/cutscenes/Ch5Dawn.tscn"
+const SaveGame := preload("res://scripts/SaveGame.gd")
 const BAD := "res://scenes/cutscenes/BadEnding.tscn"
 const MAIN := "res://scenes/Main.tscn"
 const MENU := "res://scenes/Menu.tscn"
 const FINALE_MAP := "res://scenes/Заправка.json"
+
+const PhotoView := preload("res://scripts/PhotoView.gd")
 
 const FIRE_AT := Vector3(-2.68, 0.1, 0.0)
 const BY_HEARTH := Vector3(-1.6, 0.15, 1.0)    # куда игрок возвращается после плохой концовки
@@ -66,6 +69,8 @@ var _deer: Node3D
 var _deer_eyes := Vector3.ZERO
 var _watched := 0.0
 var _door_t := 0.0
+var _photo_view: CanvasLayer
+var _snapshot_seen := false
 
 
 func _ready() -> void:
@@ -79,6 +84,9 @@ func _ready() -> void:
 	_voices.volume_db = -7.0
 	add_child(_voices)
 	_build_boards()
+	var photo := CraneHouse.snapshot(self)
+	_spot("snapshot", CraneHouse.SNAPSHOT + Vector3(0.05, 0.0, 0.0), Vector3(0.16, 0.2, 0.26), "Рассмотреть снимок", _on_snapshot)
+	_outline("snapshot", photo)
 	var sam := get_parent().get_node_or_null("CraneHouseSam")
 	if sam:
 		sam.connect("sam_freed", start)
@@ -126,6 +134,23 @@ func _process(delta: float) -> void:
 			hot = true
 			create_tween().tween_property(fire, "level", 1.35, 1.2)
 			_play_at(CUT + "fire_ignite.wav", -10.0, FIRE_AT)
+
+
+# Такой же снимок, как в комнате отца, только лицо никто не зачёркивал
+func _on_snapshot() -> void:
+	if _busy:
+		return
+	if is_instance_valid(_photo_view):
+		_photo_view.call("lower")
+		return
+	_photo_view = PhotoView.open(self, PhotoView.BEFORE, 8.6)
+	_say("Наш снимок. Такой же, как у папы. Только здесь лицо никто не зачёркивал.", 4.2)
+	if _snapshot_seen:
+		return
+	_snapshot_seen = true
+	await get_tree().create_timer(4.6, false).timeout
+	if is_instance_valid(_photo_view) and not _busy:
+		_say("Я не знаю этого человека. А он держит меня за плечо.", 3.8)
 
 
 # ── Доски ──
@@ -307,6 +332,7 @@ func _on_answer() -> void:
 	_lock(true)
 	_hush()
 	await _fade(1.0, 0.25)
+	SaveGame.add_ending("family")
 	await Cutscene.overlay(self, BAD)
 	_black.color.a = 1.0
 	ended.emit(false)

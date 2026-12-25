@@ -206,7 +206,7 @@ func _make_materials() -> void:
 	_m("liner", Color(0.3, 0.29, 0.27), 0.95)
 	_m("carpet", Color(0.03, 0.03, 0.03), 1.0)
 	_m("seat_side", Color(0.03, 0.03, 0.032), 0.9)
-	_m("knob", Color(0.85, 0.84, 0.8), 0.5)
+	_m("knob", Color(0.16, 0.15, 0.14), 0.5)
 	_m("mirror", Color(0.15, 0.17, 0.2), 0.05, 0.9)
 	var seat := _m("seat", Color.WHITE, 0.95)
 	seat.albedo_texture = LumberjackModel._plaid_tex(64, false)
@@ -871,13 +871,44 @@ func _sphere(mat: String, r: float, c: Vector3) -> void:
 	_grid(mat, rows, func(p: Vector3) -> Vector3: return p - c)
 
 
+# Шкала прибора: светятся риски, а не весь круг
+static var _gauge: StandardMaterial3D
+static func _gauge_mat() -> StandardMaterial3D:
+	if _gauge:
+		return _gauge
+	var n := 128
+	var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
+	for y in n:
+		for x in n:
+			var p := Vector2(x + 0.5, y + 0.5) / n * 2.0 - Vector2.ONE
+			var r := p.length()
+			var a := rad_to_deg(atan2(p.x, -p.y))          # 0 — вверх, стрелка ходит от -120 до 120
+			var big := absf(wrapf(a, -15.0, 15.0))
+			var small := absf(wrapf(a, -5.0, 5.0))
+			var lit := 0.0
+			if absf(a) < 122.0:
+				if r > 0.66 and r < 0.9 and big * r < 1.7:
+					lit = 1.0
+				elif r > 0.78 and r < 0.9 and small * r < 0.9:
+					lit = 0.55
+			if absf(r - 0.95) < 0.022:
+				lit = maxf(lit, 0.35)
+			img.set_pixel(x, y, Color(0.008, 0.02, 0.018).lerp(Color(0.2, 0.62, 0.48), lit) if r < 0.985 else Color(0, 0, 0, 0))
+	img.generate_mipmaps()
+	_gauge = StandardMaterial3D.new()
+	_gauge.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_gauge.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+	_gauge.albedo_texture = ImageTexture.create_from_image(img)
+	return _gauge
+
+
 # Подвижное внутри: руль, стрелки приборов, ёлочка под зеркалом
 func _build_interior_moving() -> void:
 	var glow: StandardMaterial3D = _mats["glow"]
 	var needle_mat: StandardMaterial3D = _mats["needle"]
 	for i in 2:
 		var dial := Node3D.new()
-		dial.position = Vector3(-0.47 + 0.22 * i, 0.945, -0.193)
+		dial.position = Vector3(-0.47 + 0.22 * i, 0.947, -0.179)
 		dial.rotation_degrees.x = 78.0
 		add_child(dial)
 		var face := MeshInstance3D.new()
@@ -888,6 +919,13 @@ func _build_interior_moving() -> void:
 		cm.material = glow
 		face.mesh = cm
 		dial.add_child(face)
+		var scale_mesh := MeshInstance3D.new()
+		var pm := PlaneMesh.new()
+		pm.size = Vector2(0.1, 0.1)
+		pm.material = _gauge_mat()
+		scale_mesh.mesh = pm
+		scale_mesh.position.y = 0.0026
+		dial.add_child(scale_mesh)
 		var needle := Node3D.new()
 		dial.add_child(needle)
 		var nm := MeshInstance3D.new()
@@ -902,9 +940,9 @@ func _build_interior_moving() -> void:
 		else:
 			needle.rotation.y = deg_to_rad(10.0)
 	var cluster := OmniLight3D.new()
-	cluster.light_color = Color(0.3, 0.85, 0.7)
-	cluster.light_energy = 0.05
-	cluster.omni_range = 0.4
+	cluster.light_color = Color(0.42, 0.8, 0.68)
+	cluster.light_energy = 0.06
+	cluster.omni_range = 0.45
 	cluster.light_specular = 0.0     # иначе в лобовом стекле висит яркая зелёная точка-блик
 	cluster.position = Vector3(-0.36, 0.95, -0.14)
 	add_child(cluster)

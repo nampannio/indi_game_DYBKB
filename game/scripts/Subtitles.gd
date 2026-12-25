@@ -9,11 +9,57 @@ const BOTTOM := -114.0
 var _who: Label
 var _line: Label
 var _tween: Tween
+var _said := ""
 
 # «ИМЯ: реплика» — то, что сейчас на экране
 var text: String:
 	get:
-		return _line.text if _who.text == "" else "%s: %s" % [_who.text, _line.text]
+		return _said if _who.text == "" else "%s: %s" % [_who.text, _said]
+
+
+# Делит длинную реплику на ровные строки. Обычный перенос заполнял первую до края
+# и бросал на второй одно слово: «Мы не можем его / найти.»
+static func balance(line: String, label: Label, width: float) -> String:
+	var font := label.get_theme_font("font")
+	var px := label.get_theme_font_size("font_size")
+	var out := PackedStringArray()
+	for part in line.split("\n"):
+		var words := part.split(" ", false)
+		var sizes := PackedFloat32Array()
+		var gap := font.get_string_size(" ", HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
+		var total := 0.0
+		for w in words:
+			sizes.append(font.get_string_size(w, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x)
+			total += sizes[-1] + gap
+		if total - gap <= width:
+			out.append(part)
+			continue
+		var rows := _wrap(words, sizes, gap, width).size()
+		var low := total / rows
+		var high := width
+		for i in 9:
+			var mid := (low + high) * 0.5
+			if _wrap(words, sizes, gap, mid).size() <= rows:
+				high = mid
+			else:
+				low = mid
+		out.append_array(_wrap(words, sizes, gap, high))
+	return "\n".join(out)
+
+
+static func _wrap(words: PackedStringArray, sizes: PackedFloat32Array, gap: float, width: float) -> PackedStringArray:
+	var rows := PackedStringArray()
+	var row := ""
+	var used := 0.0
+	for i in words.size():
+		if row != "" and used + gap + sizes[i] > width:
+			rows.append(row)
+			row = ""
+			used = 0.0
+		used += sizes[i] + (gap if row != "" else 0.0)
+		row += (" " if row != "" else "") + words[i]
+	rows.append(row)
+	return rows
 
 
 func _init() -> void:
@@ -56,7 +102,8 @@ func say(who: String, line: String, hold: float) -> void:
 	_who.text = who
 	_who.visible = who != ""
 	# «(зажимает рот) …Поздно»: ремарка нужна озвучке, а на экране она лишняя
-	_line.text = line.substr(line.find(")") + 1).strip_edges() if line.begins_with("(") else line
+	_said = line.substr(line.find(")") + 1).strip_edges() if line.begins_with("(") else line
+	_line.text = balance(_said, _line, WIDTH)
 	if _tween:
 		_tween.kill()
 	_tween = create_tween()

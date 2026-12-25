@@ -22,6 +22,8 @@ const WIN_L := Vector3(0.8, 1.35, -2.5)  # окно в стене z = -2.5 (с �
 const WIN_R := Vector3(-1.2, 1.35, 2.5)  # окно в стене z = +2.5
 const DOOR := Vector3(3.0, 0, 1.2)
 const SAM_WALL := Vector3(-2.62, 0.0, 1.62)   # Сэм у стены рядом с очагом (очаг шириной ±1.05 по z)
+const SNAPSHOT := Vector3(-2.335, 1.612, -0.42)   # снимок на полке-бревне над топкой
+const PhotoView := preload("res://scripts/PhotoView.gd")
 const SAM_WORDS := "ПОЗДНО.\nОНО ИДЁТ.\nОГОНЬ — ОЧАГ."
 
 
@@ -149,7 +151,16 @@ static func build(root: Node3D, _broken_window: bool = false) -> Dictionary:
 	out["hearth_ash"] = ash
 	out["fire_pos"] = Vector3(-2.68, 0.1, 0.0)
 	out["plates"] = []
+	out["snapshot"] = snapshot(root)
 	return out
+
+
+# Семейный снимок Итана прислонён к камням над очагом: Крейн взял себе такой же
+static func snapshot(root: Node3D, path: String = PhotoView.BEFORE) -> MeshInstance3D:
+	var photo := PhotoView.print_on(root, path, Vector2(0.187, 0.1435))
+	photo.position = SNAPSHOT
+	photo.rotation_degrees = Vector3(-13.0, 90.0, 0.0)
+	return photo
 
 
 # Надпись Сэма на пыльном столе. В картинке dust_words.png красный канал хранит, когда

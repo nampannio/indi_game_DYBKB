@@ -4,6 +4,7 @@ extends Node
 # Прицел наводится по-настоящему (луч игрока), кат-сцены пропускаются (как Esc).
 # Запуск (нужно окно): --path game res://scratch/test_ending.tscn -- out=<папка>
 # С ключом secret: в финале игрок оборачивается.
+const SaveGame := preload("res://scripts/SaveGame.gd")
 const MAIN := "res://scenes/Main.tscn"
 const MENU := "res://scenes/Menu.tscn"
 var failures := 0
@@ -172,13 +173,22 @@ func _start() -> void:
 	check(await until(func(): return scene() and scene().get_node_or_null("FinaleStation") != null and player() != null, 120.0), "Дошли до финала на заправке")
 	check("Ch5Crane" in seen and "Ch5Dawn" in seen, "Сыграли Ch5Crane и Ch5Dawn")
 	var f: Node = scene().get_node("FinaleStation")
-	await wait(6.0)
+	await wait(6.4)
 	check(free_to_move() and f._black.color.a < 0.05, "На заправке управление у игрока")
+	check((f.car.get_node_or_null("SamAsleep") as Node3D) != null and String(f._sub.text).contains("Сэм спит"), "Сэм спит в машине, Итан говорит об этом")
+	check(f.station.clock == SaveGame.CHAPTERS["finale"]["clock"], "Часы в магазине идут вместе с историей: %s" % f.station.clock)
 	await shot("04_station.png")
+	# Объявление о Сэме снимать не обязательно
+	await use(f._poster_spot, GasStation.SAM_POSTER, Vector3(20.6, 0.15, 2.7), "объявление о Сэме")
+	await wait(0.2)
+	check(not f._poster.visible and f.phase == 0, "Объявление снято, история ждёт")
+	check(await aim(GasStation.SAM_POSTER, Vector3(20.6, 0.15, 2.7)) != f._poster_spot, "Второй раз снять нечего")
 	await use(f._door_out, Vector3(21.78, 1.3, -3.3), Vector3(20.6, 0.15, -3.3), "вход в магазин")
 	check(await until(func(): return f.phase == 1 and not f._busy), "Вошёл в магазин")
 	await use(f._counter, Vector3(24.86, 1.4, 1.45), Vector3(23.6, 0.2, 1.4), "прилавок")
 	check(await until(func(): return f.phase == 2 and not f._busy), "Заплатил, вышел")
+	await wait(0.3)
+	check(not String(GameManager.ui_ref.interact_lbl.text).contains("деньги"), "Подсказка у прилавка погасла: «%s»" % GameManager.ui_ref.interact_lbl.text)
 	# Идёт к машине спиной к лесу
 	var to: Vector3 = f.Fin.CAR_DOOR
 	player().global_position = to + Vector3(4.6, 0.2, 0.0)
@@ -194,6 +204,10 @@ func _start() -> void:
 		await use(f._car_spot, f.Fin.CAR_AT + Vector3(0.9, 1.2, 0.3), to + Vector3(0.9, 0.25, 0.2), "машина")
 	check(await until(func(): return scene() and scene().scene_file_path == MENU, 60.0), "«КОНЕЦ», главное меню")
 	check(GameManager.get_meta("finale_secret") == secret, "Концовка: %s" % ("обернулся" if secret else "уехал"))
+	check("Credits" in seen, "После финала идут титры")
+	check(SaveGame.saved() == "", "Сохранение стёрто: продолжать нечего")
+	var found := SaveGame.endings()
+	check("family" in found and ("turned" if secret else "away") in found and found.size() == 2, "Концовки запомнены: %s" % [found])
 	await wait(1.5)
 	check(Input.get_mouse_mode() == Input.MOUSE_MODE_VISIBLE, "В меню виден курсор")
 	print("Кат-сцены: ", seen)

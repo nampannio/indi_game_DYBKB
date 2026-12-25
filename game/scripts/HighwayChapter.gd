@@ -47,6 +47,7 @@ var _candle: OmniLight3D
 
 # Глава 1
 const StorySpot := preload("res://scripts/StorySpot.gd")
+const PhotoView := preload("res://scripts/PhotoView.gd")
 const FRONT_DOOR := Vector3(-53.0, 0.16, -225.0)
 const SAM_DOOR := Vector3(-59.0, 3.48, -228.0)
 const SAM_WARDROBE := Vector3(-70.48, 3.48, -229.85)   # шкаф в углу комнаты Сэма: в нём Итан прячется от существа
@@ -56,6 +57,7 @@ const FATHER_LINE := "Прости меня, пап… Я обещал, что �
 const SAM_LINE := "Эх, брат… Ты остался здесь один, а я сбежал. Ты взял всё на себя, а я даже не спросил, как ты. Где же ты, Сэм?.."
 const RULES := "Увидишь чёрного оленя — не останавливайся.\nПозовут по имени — не отзывайся.\nИдёт следом — не оборачивайся."
 var _clues := 0
+var _photo_view: CanvasLayer
 var _hide_watch := false
 var _caught := false
 var _creature: Node3D
@@ -372,13 +374,7 @@ func _build_ground() -> void:
 	var mi := MeshInstance3D.new()
 	var pm := PlaneMesh.new()
 	pm.size = Vector2(900.0, 900.0)
-	var m := StandardMaterial3D.new()
-	m.albedo_texture = HouseKit.tex("forest_floor.png")
-	m.uv1_scale = Vector3(170.0, 170.0, 1.0)
-	m.roughness = 1.0
-	m.metallic_specular = 0.05
-	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-	pm.material = m
+	pm.material = NatureKit.floor_mat()
 	mi.mesh = pm
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mi)
@@ -1344,7 +1340,10 @@ func _build_chapter_props() -> void:
 	var paper := _flat_mat(Color(0.82, 0.78, 0.68))
 	var dark := _flat_mat(Color(0.12, 0.1, 0.09))
 	_prop(Vector3(0.22, 0.17, 0.02), Vector3(-67.45, 4.32, -219.5), Vector3(-12.0, 160.0, 0.0), _flat_mat(Color(0.32, 0.24, 0.16)))
-	_prop(Vector3(0.18, 0.13, 0.004), Vector3(-67.45, 4.32, -219.49), Vector3(-12.0, 160.0, 0.0), _flat_mat(Color(0.55, 0.5, 0.42)), Vector3(0.0, 0.0, 0.013))
+	var photo := PhotoView.print_on(self, PhotoView.SCRATCHED, Vector2(0.186, 0.143))
+	photo.global_position = Vector3(-67.45, 4.32, -219.5)
+	photo.rotation_degrees = Vector3(-12.0, 160.0, 0.0)
+	photo.position += photo.global_basis.z * 0.0115
 	_prop(Vector3(0.17, 0.035, 0.24), Vector3(-64.0, 4.25, -219.5), Vector3(0.0, 12.0, 0.0), _flat_mat(Color(0.22, 0.12, 0.07)))
 	_prop(Vector3(0.28, 0.4, 0.008), Vector3(-63.1, 5.05, -219.32), Vector3(0.0, 0.0, 1.5), paper)
 	_prop(Vector3(0.05, 0.022, 0.11), Vector3(-63.25, 4.24, -219.62), Vector3(0.0, -30.0, 0.0), dark)
@@ -1527,7 +1526,7 @@ func _open_front_door() -> void:
 		return
 	_call_spot = _spot(FRONT_DOOR + Vector3(0.85, 1.0, 0.0), Vector3(0.6, 2.0, 1.8), "Позвать", _on_call)
 	_spot(Vector3(-69.3, 3.95, -220.7), Vector3(2.3, 1.0, 1.7), "Посмотреть на кровать", _on_father_bed)
-	_spot(Vector3(-67.45, 4.32, -219.5), Vector3(0.4, 0.35, 0.3), "Взять фотографию", _on_clue.bind("Семейное фото… Отец, Сэм, я. И ещё кто-то: его лицо зачёркнуто ручкой. Кто это?"))
+	_spot(Vector3(-67.45, 4.32, -219.5), Vector3(0.4, 0.35, 0.3), "Взять фотографию", _on_photo)
 	_spot(Vector3(-64.0, 4.26, -219.5), Vector3(0.4, 0.25, 0.4), "Открыть дневник", _on_clue.bind("Дневник отца. Последние страницы вырваны."))
 	_spot(Vector3(-63.1, 5.05, -219.35), Vector3(0.45, 0.55, 0.2), "Посмотреть календарь", _on_clue.bind("Календарь. Обведено число… Это день, когда я разбился на дороге."))
 	_spot(Vector3(-63.25, 4.25, -219.62), Vector3(0.3, 0.2, 0.3), "Включить диктофон", _on_tape)
@@ -1559,6 +1558,15 @@ func _on_father_bed() -> void:
 func _on_clue(text: String) -> void:
 	_clues += 1
 	_say("ИТАН", text, 3.6)
+
+
+# Снимок у глаз, пока звучит реплика. Второе нажатие опускает его раньше
+func _on_photo() -> void:
+	if is_instance_valid(_photo_view):
+		_photo_view.call("lower")
+		return
+	_on_clue("Семейное фото… Отец, Сэм, я. И ещё кто-то: его лицо зачёркнуто ручкой. Кто это?")
+	_photo_view = PhotoView.open(self, PhotoView.SCRATCHED, maxf(5.0, preload("res://scripts/GameVoice.gd").left() + 1.0))
 
 
 func _on_tape() -> void:

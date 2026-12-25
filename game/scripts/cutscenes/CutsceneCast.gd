@@ -191,7 +191,7 @@ static func _head_attach(m: PlayerModel, nm: String) -> BoneAttachment3D:
 	return ba
 
 
-# "empty" — мутные белёсые; "black" — чёрные провалы с отблеском; "none" — убрать.
+# "empty" — мутные белёсые; "black" — чёрные провалы с отблеском; "closed" — веки опущены; "none" — убрать.
 # Без них видны нарисованные глаза модели: у Крейна без шкуры они снова человеческие
 static func eyes(m: PlayerModel, kind: String) -> void:
 	var old := m.skeleton.get_node_or_null("Eyes")
@@ -201,7 +201,10 @@ static func eyes(m: PlayerModel, kind: String) -> void:
 		return
 	var ba := _head_attach(m, "Eyes")
 	var em := StandardMaterial3D.new()
-	if kind == "empty":
+	if kind == "closed":
+		em.albedo_color = Color(0.36, 0.25, 0.19)
+		em.roughness = 0.8
+	elif kind == "empty":
 		em.albedo_color = Color(0.78, 0.8, 0.78)
 		em.emission_enabled = true
 		em.emission = Color(0.16, 0.17, 0.17)
@@ -223,6 +226,16 @@ static func eyes(m: PlayerModel, kind: String) -> void:
 		e.position = Vector3(EYE_OFS.x * s, EYE_OFS.y, EYE_OFS.z)
 		e.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		ba.add_child(e)
+		if kind == "closed":
+			e.scale = Vector3(1.45, 0.86, 0.5)
+			var lash := MeshInstance3D.new()
+			var bm := BoxMesh.new()
+			bm.size = Vector3(0.026, 0.0022, 0.003)
+			lash.mesh = bm
+			lash.material_override = CutsceneKit.mat(Color(0.06, 0.04, 0.035), 0.9)
+			lash.position = e.position + Vector3(0, -0.0055, 0.0055)
+			lash.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			ba.add_child(lash)
 
 
 # Борода из прядей: пучки от челюсти и подбородка вниз, у старика спутанные
@@ -579,13 +592,31 @@ class Hand extends Node3D:
 		wrist.rotation_degrees = Vector3(90, 0, 0)
 		wrist.position = Vector3(0, 0, 0.05)
 		add_child(wrist)
+		# Ладонь: мягкая подушка и четыре косточки веером, а не дощечка
 		var palm := MeshInstance3D.new()
-		var pm := BoxMesh.new()
-		pm.size = Vector3(0.082, 0.026, 0.09)
+		var pm := SphereMesh.new()
+		pm.radius = 0.5
+		pm.height = 1.0
+		pm.radial_segments = 14
+		pm.rings = 7
 		palm.mesh = pm
 		palm.material_override = skin
-		palm.position = Vector3(0, 0, -0.02)
+		palm.scale = Vector3(0.078, 0.032, 0.112)
+		palm.position = Vector3(0, -0.003, -0.016)
 		add_child(palm)
+		for i in 4:
+			var from := Vector3((-0.017 + i * 0.0113) * s, 0.0, 0.034)
+			var to := Vector3((-0.03 + i * 0.02) * s, 0.004 if i in [1, 2] else 0.001, -0.064)
+			var bone := MeshInstance3D.new()
+			var bm := CapsuleMesh.new()
+			bm.radius = 0.0112
+			bm.height = from.distance_to(to) + 0.02
+			bm.radial_segments = 10
+			bm.rings = 3
+			bone.mesh = bm
+			bone.material_override = skin
+			bone.transform = Transform3D(Basis.looking_at(to - from, Vector3.UP) * Basis(Vector3.RIGHT, PI * 0.5), (from + to) * 0.5)
+			add_child(bone)
 		for i in 4:
 			var root := Node3D.new()
 			root.position = Vector3((-0.03 + i * 0.02) * s, 0, -0.064)

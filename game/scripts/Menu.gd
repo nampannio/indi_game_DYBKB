@@ -98,19 +98,7 @@ func _ready() -> void:
 #  Проверка обновлений: номер сборки сравнивается с файлом VERSION на GitHub
 # ──────────────────────────────────────────────────────────────────────────────
 func _setup_update_check() -> void:
-	var build_lbl = Label.new()
-	build_lbl.name = "BuildLabel"
-	build_lbl.text = "сборка %d" % GAME_BUILD
-	build_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	build_lbl.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	build_lbl.offset_left = -150.0
-	build_lbl.offset_top = -40.0
-	build_lbl.offset_right = -24.0
-	build_lbl.offset_bottom = -14.0
-	build_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	build_lbl.add_theme_font_size_override("font_size", 13)
-	build_lbl.add_theme_color_override("font_color", COLOR_FAINT)
-	ui_root.add_child(build_lbl)
+	_corner_label("сборка %d" % GAME_BUILD, -40.0)
 
 	var request = HTTPRequest.new()
 	request.timeout = 8.0
@@ -609,9 +597,25 @@ func _build_ui() -> void:
 	_build_main_screen()
 	_build_settings_screen()
 
+	# Концовок несколько: тот, кто дошёл до одной, узнаёт, что есть другие
+	var found: int = SaveGame.endings().size()
+	if found > 0:
+		_corner_label("концовки: %d из %d" % [found, SaveGame.ENDINGS.size()], -62.0)
+
+# Мелкая строка в правом нижнем углу; top — отступ от низа экрана
+func _corner_label(text: String, top: float) -> void:
+	var lbl = _make_label(text, 13, COLOR_FAINT)
+	lbl.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	lbl.offset_left = -240.0
+	lbl.offset_top = top
+	lbl.offset_right = -24.0
+	lbl.offset_bottom = top + 26.0
+	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	ui_root.add_child(lbl)
+
 func _build_main_screen() -> void:
 	var chapter: String = SaveGame.saved()
-	menu_options = [["ИГРАТЬ", _new_game], ["НАСТРОЙКИ", _open_settings], ["ВЫХОД", _quit]]
+	menu_options = [["ИГРАТЬ", _new_game], ["НАСТРОЙКИ", _open_settings], ["ТИТРЫ", _show_credits], ["ВЫХОД", _quit]]
 	if chapter != "":
 		menu_options[0][0] = "НОВАЯ ИГРА"
 		menu_options.push_front(["ПРОДОЛЖИТЬ: " + SaveGame.title(chapter), _continue_game.bind(chapter)])
@@ -803,6 +807,10 @@ func _new_game() -> void:
 func _continue_game(chapter: String) -> void:
 	VHSOverlay.glitch(1.0)
 	SaveGame.open(chapter)
+
+func _show_credits() -> void:
+	VHSOverlay.glitch(1.0)
+	Cutscene.play(get_tree(), "res://scenes/cutscenes/Credits.tscn", "res://scenes/Menu.tscn")
 
 func _quit() -> void:
 	get_tree().quit()

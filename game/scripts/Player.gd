@@ -2284,7 +2284,7 @@ func _update_hover_hint() -> void:
 		else:
 			match item_type:
 				"crowbar":           hint = "[E / Y]  Взять лом"
-				"door_hatch":        hint = ("[] Земной люк заперт снаружи" if (GameManager and GameManager.has_method("is_level_2") and GameManager.is_level_2()) else "[ЛКМ / RT]  Открыть / Закрыть люк")
+				"door_hatch":        hint = ("Люк заперт снаружи" if (GameManager and GameManager.has_method("is_level_2") and GameManager.is_level_2()) else "[ЛКМ / RT]  Открыть / Закрыть люк")
 				"door_metal":        hint = "[ЛКМ / RT]  Осмотреть дверь"
 				"prop_chair":        hint = "[E / Y]  Поднять стул"
 				"alarm_clock", "prop_alarm_clock": hint = "[E / Y]  Взять будильник"
@@ -2311,7 +2311,7 @@ func _update_hover_hint() -> void:
 				"prop_nightstand", "nightstand": hint = "[ЛКМ / RT]  Открыть / Закрыть ящик"
 				"prop_dresser", "dresser":       hint = "[ЛКМ / RT]  Открыть / Закрыть комод"
 				"prop_cupboard", "cupboard":     hint = "[ЛКМ / RT]  Открыть / Закрыть шкафчик"
-				"prop_basement_entrance", "basement_entrance": hint = ("[] Земной люк заперт снаружи" if (GameManager and GameManager.has_method("is_level_2") and GameManager.is_level_2()) else "[ЛКМ / RT]  Открыть / Закрыть подвал")
+				"prop_basement_entrance", "basement_entrance": hint = ("Люк заперт снаружи" if (GameManager and GameManager.has_method("is_level_2") and GameManager.is_level_2()) else "[ЛКМ / RT]  Открыть / Закрыть подвал")
 				_:
 					var is_p = inter.get_meta("is_pickable", false)
 					if not is_p and inter.get_parent():

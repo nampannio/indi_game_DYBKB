@@ -67,7 +67,9 @@ func open_ahead(direction: Vector3) -> bool:
 			if node.has_method("open_by_enemy"):
 				if node.has_method("_door_controller"):
 					node = node.call("_door_controller")
-				if node.call("is_door_locked") or node.get("is_open") == true:
+				# Щель — ещё не проход: приоткрытую створку оно распахивает
+				var gap = node.get("current_open_angle")
+				if node.call("is_door_locked") or (node.get("is_open") == true and (gap == null or absf(gap) > 60.0)):
 					break
 				door_timer = 0.25
 				return node.call("open_by_enemy", actor) == true

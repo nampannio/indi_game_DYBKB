@@ -17,6 +17,8 @@ const TURKA := Vector3(5.215, 0.943, -5.88)
 const STOVE_TOP := Vector3(5.36, 0.93, -6.02)
 const WASHER_CENTER := Vector3(6.83, 0.45, 0.5)
 const WASHER_DISPLAY := Vector3(6.526, 0.778, 0.54)
+const PhotoView := preload("res://scripts/PhotoView.gd")
+const PHOTO_FRAME := Vector3(2.22, 1.35, -2.11)
 const SOFA_CENTER := Vector3(0.25, 0.58, 1.75)
 const SOFA_SEAT := Vector3(0.25, 0.01, 1.45)
 const SOFA_EYE_HEIGHT := 1.12
@@ -45,6 +47,7 @@ var washer_running := false
 var on_sofa := false
 
 var _clothes: Dictionary = {}  # имя -> MeshInstance3D
+var _photo_view: CanvasLayer
 var _missions: MissionTracker
 var _player: CharacterBody3D
 var _head: Node3D
@@ -150,6 +153,7 @@ func _add_spots() -> void:
 	_spot("socks", Vector3(0.745, 0.08, -4.975), Vector3(0.75, 0.2, 0.75), "Подобрать носки", _on_cloth.bind("socks"))
 	_spot("washer", WASHER_CENTER, Vector3(0.66, 0.98, 0.66), "Загрузить стиралку", _on_washer)
 	_spot("sofa", SOFA_CENTER, Vector3(2.3, 1.04, 1.1), "Завалиться на диван", _on_sofa)
+	_spot("photo", PHOTO_FRAME, Vector3(0.26, 0.24, 0.12), "Посмотреть на фото", _on_photo)
 	for key in _clothes:
 		spots[key].highlight = _clothes[key]
 
@@ -195,6 +199,15 @@ func _start_missions() -> void:
 
 
 # ─── Дела ───────────────────────────────────────────────────
+
+# Снимок на полке. Загнутый край — первая ниточка к тому, кто на нём четвёртый
+func _on_photo() -> void:
+	if is_instance_valid(_photo_view):
+		_photo_view.call("lower")
+		return
+	_photo_view = PhotoView.open(self, PhotoView.BEFORE, 5.4, PhotoView.FOLDED)
+	_say("Отец, Сэм и я. Край загнут… Там стоял кто-то ещё. Не помню кто.", 4.8)
+
 
 # Пицца съедается по куску; между кусками PIZZA_COOLDOWN секунд
 func _on_pizza() -> void:

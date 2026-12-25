@@ -3,6 +3,7 @@ extends "res://scripts/ApartmentKit.gd"
 # Мелкие вещи в комнате и спальне Итана: пицца, ноутбук, книжная полка, одежда.
 # Кухня, ванная и коридор лежат в своих файлах рядом. Механик здесь нет.
 
+const PhotoView := preload("res://scripts/PhotoView.gd")
 const COFFEE_TOP := Vector3(0.25, 0.46 + FL, 0.25)
 const DESK_Y := FL + 0.75
 
@@ -504,11 +505,14 @@ func _cardboard_box(pos: Vector3) -> void:
 	_bx(Vector3(0.3, 0.002, 0.03), Vector3(pos.x, pos.y + 0.241, pos.z), Color(0.68, 0.62, 0.45), Vector3(0, 3, 0))
 
 
+# Рамка со старым снимком. Правый край загнут: четвёртого не видно, только ладонь у плеча
 func _photo_frame(pos: Vector3) -> void:
-	_bx(Vector3(0.17, 0.22, 0.014), Vector3(pos.x, pos.y + 0.11, pos.z), Color(0.1, 0.08, 0.07), Vector3(-9, 0, 0))
-	_bx(Vector3(0.14, 0.19, 0.002), Vector3(pos.x, pos.y + 0.112, pos.z + 0.008), Color(0.72, 0.68, 0.58), Vector3(-9, 0, 0))
-	_bx(Vector3(0.1, 0.1, 0.002), Vector3(pos.x, pos.y + 0.098, pos.z + 0.0095), Color(0.3, 0.38, 0.32), Vector3(-9, 0, 0))
-	_bx(Vector3(0.1, 0.05, 0.002), Vector3(pos.x, pos.y + 0.17, pos.z + 0.0085), Color(0.5, 0.58, 0.66), Vector3(-9, 0, 0))
+	var lean := Vector3(-9, 0, 0)
+	_bx(Vector3(0.24, 0.21, 0.014), Vector3(pos.x, pos.y + 0.105, pos.z), Color(0.1, 0.08, 0.07), lean)
+	_bx(Vector3(0.216, 0.186, 0.002), Vector3(pos.x, pos.y + 0.106, pos.z + 0.0075), Color(0.72, 0.68, 0.58), lean)
+	var part := Rect2(0.08, 0.05, 0.6, 0.688)
+	var photo := PhotoView.print_on(self, PhotoView.BEFORE, Vector2(0.19, 0.167), part, Color(0.8, 0.78, 0.74))
+	photo.transform = _base * _xf(Vector3(pos.x, pos.y + 0.106, pos.z + 0.0092), lean)
 
 
 func _jar(pos: Vector3) -> void:
