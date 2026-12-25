@@ -44,10 +44,10 @@ func interact(_opener: Node3D = null) -> void:
 			GameManager.pick_up_fuse("blue")
 			GameManager.add_score("player", 150, "Сейф открыт: получен СЕРЕБРЯНЫЙ ключ!")
 			if GameManager.ui_ref:
-				GameManager.ui_ref.call("show_hint", "СЕЙФ ОТКРЫТ! Внутри найден СЕРЕБРЯНЫЙ КЛЮЧ (+150 очков)!", 4.5)
+				GameManager.ui_ref.call("show_hint", "Взято: серебряный ключ", 4.5)
 		else:
 			if GameManager.ui_ref:
-				GameManager.ui_ref.call("show_hint", "Сейф открыт. Ключ уже забран.", 2.0)
+				GameManager.ui_ref.call("show_hint", "Сейф пуст.", 2.0)
 		return
 
 	# Открываем интерфейс ввода кода
@@ -166,7 +166,7 @@ func _unlock_safe() -> void:
 		tw.tween_property(safe_door, "rotation_degrees:y", 95.0, 0.7).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 
 	if GameManager.ui_ref:
-		GameManager.ui_ref.call("show_hint", "СЕЙФ ОТКРЫТ! Заберите синий предохранитель [E]", 4.5)
+		GameManager.ui_ref.call("show_hint", "Сейф открыт.", 4.5)
 
 func _play_sfx(path: String) -> void:
 	var s = ResourceLoader.load(path)

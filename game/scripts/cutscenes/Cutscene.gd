@@ -59,6 +59,8 @@ void fragment() {
 }
 """
 
+const SKIP_WINDOW := 3.0          # столько ждём второго нажатия
+
 static var _request_next := ""
 static var _request_args := {}
 # Для автотестов: подсказки («Назвать имя») нажимаются сами через 1.5 с
@@ -102,6 +104,8 @@ var _card_sub: Label
 var _prompt_box: PanelContainer
 var _prompt_label: Label
 var _skip_label: Label
+var _skip_tween: Tween
+var _skip_asked := -100.0
 var _sub_tween: Tween
 var _fade_tween: Tween
 var _card_tween: Tween
@@ -232,8 +236,10 @@ func end() -> void:
 	if _done:
 		return
 	_done = true
-	finished.emit()
+	# До finished: кат-сцена поверх игры (overlay) на этом сигнале возвращает прицел,
+	# и курсор, показанный после него, оставался висеть посреди экрана
 	Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
+	finished.emit()
 	if next_scene != "" and next_scene != "none" and is_inside_tree():
 		if gm():
 			gm().call("change_scene_fast", next_scene)
@@ -288,7 +294,23 @@ func _unhandled_input(event: InputEvent) -> void:
 		want = true
 	if want:
 		get_viewport().set_input_as_handled()
-		skip()
+		# Второе нажатие: случайный пробел раньше съедал всю кат-сцену
+		if t - _skip_asked < SKIP_WINDOW:
+			skip()
+		else:
+			_skip_asked = t
+			_show_skip_label("Ещё раз — пропустить", 0.95)
+
+
+func _show_skip_label(text: String, alpha: float) -> void:
+	if _skip_tween and _skip_tween.is_valid():
+		_skip_tween.kill()
+	_skip_label.text = text
+	_skip_label.modulate.a = 1.0
+	_skip_label.add_theme_color_override("font_color", Color(0.72, 0.74, 0.78, alpha))
+	_skip_tween = create_tween()
+	_skip_tween.tween_interval(SKIP_WINDOW)
+	_skip_tween.tween_property(_skip_label, "modulate:a", 0.0, 0.6)
 
 
 # ════════════════════════════════════════════════════════════
@@ -312,12 +334,8 @@ func prompt(text: String, action: String = "interact") -> void:
 	_prompt_action = action
 	_prompt_waiting = true
 	_prompt_t = 0.0
-	var key := ""
-	for ev in InputMap.action_get_events(action):
-		if ev is InputEventKey:
-			key = OS.get_keycode_string((ev as InputEventKey).physical_keycode if (ev as InputEventKey).keycode == 0 else (ev as InputEventKey).keycode)
-			break
-	_prompt_label.text = ("[%s]  %s" % [key, text]) if key != "" else text
+	var hint := "[ЛКМ / E]  " + text
+	_prompt_label.text = str(gm().call("key_names", hint)) if gm() else hint
 	var tw := create_tween()
 	_prompt_box.modulate.a = 0.0
 	_prompt_box.visible = true
@@ -959,9 +977,7 @@ func _build_ui() -> void:
 	_skip_label.anchor_top = 0.93
 	_skip_label.anchor_bottom = 0.98
 	_ui.add_child(_skip_label)
-	var tw := create_tween()
-	tw.tween_interval(4.0)
-	tw.tween_property(_skip_label, "modulate:a", 0.0, 1.5)
+	_show_skip_label("Start — пропустить" if gm() and gm().get("is_gamepad") == true else "Esc — пропустить", 0.55)
 
 
 # Автозагрузки берём по пути: так скрипт компилируется и без них (тесты, редактор)

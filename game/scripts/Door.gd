@@ -457,11 +457,11 @@ func interact(opener: Node3D = null) -> void:
 			GameManager.add_score("player", 100, "Доски сорваны ломом")
 			GameManager.emit_signal("inventory_changed")
 			if GameManager.ui_ref:
-				GameManager.ui_ref.call("show_hint", "Доски сорваны! Дверь заперта на ключ. Найдите ключ от выхода!" if is_exit else "Доски сорваны!", 3.5)
+				GameManager.ui_ref.call("show_hint", "Доски сорваны. Теперь нужен ключ." if is_exit else "Доски сорваны.", 3.5)
 		else:
 			_play_locked_sound()
 			if GameManager.ui_ref:
-				GameManager.ui_ref.call("show_hint", "Дверь заколочена досками. Нужен лом!", 3.0)
+				GameManager.ui_ref.call("show_hint", "Дверь заколочена. Нужен лом.", 3.0)
 		return
 
 	# 1.5. Проверка ключа для выходной двери на 1 уровне
@@ -492,14 +492,14 @@ func interact(opener: Node3D = null) -> void:
 						ho.queue_free()
 			_unlock_padlock()
 			if GameManager.ui_ref:
-				GameManager.ui_ref.call("show_hint", "Выходная дверь отперта ключом!", 2.5)
+				GameManager.ui_ref.call("show_hint", "Дверь отперта.", 2.5)
 			_open_door()
 			_teleport_to_level_2()
 			return
 		else:
 			_play_locked_sound()
 			if GameManager.ui_ref:
-				GameManager.ui_ref.call("show_hint", "Дверь заперта на ключ! Найдите ключ от выхода.", 3.0)
+				GameManager.ui_ref.call("show_hint", "Заперто. Нужен ключ.", 3.0)
 			return
 
 	# 2. Проверка электрощитка с проводами (миниигра Among Us)
@@ -517,7 +517,7 @@ func interact(opener: Node3D = null) -> void:
 	if needs_power:
 		_play_locked_sound()
 		if GameManager.ui_ref:
-			GameManager.ui_ref.call("show_hint", "Электродверь цепи №%d обесточена (%d/3 питания)!\nВставьте 3 предохранителя или батареи в электрощиток цепи №%d." % [eff_power_id, cur_power, eff_power_id], 4.0)
+			GameManager.ui_ref.call("show_hint", "Дверь без тока (%d/3). Щиток №%d." % [cur_power, eff_power_id], 4.0)
 		return
 	elif is_electric_door:
 		# Питание подано (3/3 через электрощиток) — дверь запитана и разблокирована!
@@ -569,7 +569,7 @@ func interact(opener: Node3D = null) -> void:
 			_unlock_all_doors_with_id(eff_lock_id)
 			if GameManager.ui_ref:
 				var th = get_lock_theme(eff_lock_id)
-				GameManager.ui_ref.call("show_hint", "Замок №%d (%s) открыт ключом!" % [eff_lock_id, th["name"]], 2.5)
+				GameManager.ui_ref.call("show_hint", "Открыто: %s ключ №%d" % [str(th["name"]).to_lower(), eff_lock_id], 2.5)
 			if not is_exit:
 				_toggle_simple_door(opener)
 				_open_paired_doors_with_id(eff_lock_id, opener)
@@ -578,7 +578,7 @@ func interact(opener: Node3D = null) -> void:
 			_play_locked_sound()
 			if GameManager.ui_ref:
 				var th = get_lock_theme(eff_lock_id)
-				GameManager.ui_ref.call("show_hint", "Дверь заперта на замок №%d (%s). Нужен ключ №%d." % [eff_lock_id, th["name"], eff_lock_id], 3.0)
+				GameManager.ui_ref.call("show_hint", "Заперто. Нужен %s ключ №%d." % [str(th["name"]).to_lower(), eff_lock_id], 3.0)
 			return
 
 	# 5. Проверка устаревших цветных замков (для совместимости)
@@ -1248,7 +1248,7 @@ func _toggle_simple_door(opener: Node3D = null) -> void:
 			is_animating = false
 			_play_locked_sound()
 			if GameManager and GameManager.ui_ref and GameManager.ui_ref.has_method("show_hint"):
-				GameManager.ui_ref.call("show_hint", "Люк заперт снаружи и пока не открывается...", 3.0)
+				GameManager.ui_ref.call("show_hint", "Люк заперт снаружи.", 3.0)
 			return
 		is_open = not is_open
 		var target_rot_node: Node3D = hinge_node if hinge_node else find_child("Panel", true, false)
@@ -1345,6 +1345,9 @@ func stealth_peek_adjust(step_degrees: float, actor: Node3D = null) -> bool:
 		var local_actor = global_transform.affine_inverse() * actor.global_position
 		if local_actor.z < 0.0:
 			swing_sign = -1.0
+	# Дверь уже открыта: колесо двигает её дальше в ту же сторону, а не захлопывает
+	if absf(current_open_angle) > 0.5:
+		swing_sign = signf(current_open_angle)
 
 	peek_swing_sign = swing_sign
 	var old_angle = current_open_angle
@@ -1728,7 +1731,7 @@ func _teleport_to_level_2() -> void:
 		return
 
 	if GameManager and GameManager.ui_ref and is_instance_valid(GameManager.ui_ref) and GameManager.ui_ref.has_method("show_hint"):
-		GameManager.ui_ref.call("show_hint", "Дверь открыта! Переход на следующий уровень...", 4.0)
+		GameManager.ui_ref.call("show_hint", "Дверь открыта.", 4.0)
 
 	if GameManager:
 		GameManager.start_level_transition("res://scenes/Карта_6_fix.json")

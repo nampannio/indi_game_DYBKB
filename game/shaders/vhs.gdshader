@@ -4,6 +4,7 @@ shader_type canvas_item;
 uniform sampler2D screen_texture : hint_screen_texture, filter_linear;
 uniform float burst : hint_range(0.0, 1.0) = 0.0; // короткий сбой плёнки
 uniform float fear : hint_range(0.0, 1.0) = 0.0;  // монстр рядом — запись портится
+uniform float gamma = 1.0;                        // яркость из настроек: сильнее всего поднимает тени
 
 float hash(vec2 p) {
 	p = fract(p * vec2(123.34, 456.21));
@@ -73,7 +74,7 @@ void fragment() {
 
 	// Плёночная кривая и холодный зелёный оттенок
 	col = max(col, vec3(0.0));
-	col = pow(col, vec3(1.03));
+	col = pow(col, vec3(1.03 / gamma));
 	col = col * 0.97 + vec3(0.006, 0.009, 0.006);
 	col *= vec3(0.95, 1.0, 0.92);
 

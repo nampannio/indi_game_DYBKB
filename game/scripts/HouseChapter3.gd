@@ -243,8 +243,7 @@ func _on_board(index: int) -> void:
 
 
 # Поймали внизу уже второй раз: Итан замечает, как оно ходит
-func caught(to: Vector3 = WAKE_POS) -> void:
-	await super(to)
+func _after_catch(_how: String) -> void:
 	if inside and not in_father_room and creature and creature.catches in [2, 5]:
 		_say("Оно ходит по кругу. Пока оно на кухне, лестница свободна.", 4.5)
 

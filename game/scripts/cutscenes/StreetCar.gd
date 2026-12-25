@@ -13,8 +13,7 @@ const INTRO_SND := "res://assets/audio/intro/"
 
 var _layer: CanvasLayer
 var _black: ColorRect
-var _sub: Label
-var _sub_tween: Tween
+var _sub: Control
 var _seen := 0
 var _leaving := false
 
@@ -127,28 +126,10 @@ func _build_ui() -> void:
 	_black.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_black.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_layer.add_child(_black)
-	_sub = Label.new()
-	_sub.add_theme_font_size_override("font_size", 22)
-	_sub.add_theme_color_override("font_color", Color(0.95, 0.95, 0.92))
-	_sub.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
-	_sub.add_theme_constant_override("outline_size", 4)
-	_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_sub.anchor_left = 0.0
-	_sub.anchor_right = 1.0
-	_sub.anchor_top = 1.0
-	_sub.anchor_bottom = 1.0
-	_sub.offset_top = -120
-	_sub.offset_bottom = -80
-	_sub.modulate.a = 0.0
+	_sub = preload("res://scripts/Subtitles.gd").new()
 	_layer.add_child(_sub)
 
 
 func _say(who: String, text: String, hold: float) -> void:
 	hold = maxf(hold, preload("res://scripts/GameVoice.gd").play(self, text) + 0.3)
-	_sub.text = "%s: %s" % [who, text]
-	if _sub_tween:
-		_sub_tween.kill()
-	_sub_tween = create_tween()
-	_sub_tween.tween_property(_sub, "modulate:a", 1.0, 0.2)
-	_sub_tween.tween_interval(hold)
-	_sub_tween.tween_property(_sub, "modulate:a", 0.0, 0.4)
+	_sub.call("say", who, text, hold)

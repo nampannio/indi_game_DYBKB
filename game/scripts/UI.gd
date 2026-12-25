@@ -16,17 +16,20 @@ const HUD_TEXT   := Color(0.86, 0.87, 0.84)
 const HUD_DIM    := Color(0.52, 0.53, 0.50)
 const HUD_ACCENT := Color(0.95, 0.12, 0.09)
 
+# Клавиша, что делает, кнопка геймпада (пустая — на геймпаде этого нет)
 const CONTROLS_LIST = [
-	["WASD", "идти"],
-	["SHIFT", "бежать"],
-	["C", "присесть"],
-	["ЛКМ / E", "действие"],
-	["F", "фонарик"],
-	["1–5 / колесо", "предметы"],
-	["ПКМ", "выбросить предмет"],
-	["Q (зажать)", "не дышать рядом с монстром"],
-	["Z / V (зажать)", "выглянуть из-за угла"],
-	["M", "микрофон"],
+	["WASD", "идти", "левый стик"],
+	["SHIFT", "бежать", "LB"],
+	["C", "присесть", "B"],
+	["ЛКМ / E", "действие", "RT"],
+	["F", "свет", "D-Pad ▲"],
+	["1–5 / колесо", "предметы", "X"],
+	["ПКМ", "выбросить предмет", "LT"],
+	["Q (зажать)", "не дышать рядом с монстром", "Y (зажать)"],
+	["Z / V (зажать)", "выглянуть из-за угла", ""],
+	["колесо у двери", "приоткрыть дверь тихо", ""],
+	["P", "телефон", "R3"],
+	["M", "микрофон", ""],
 ]
 
 var root_ctrl:    Control
@@ -71,17 +74,6 @@ var note_overlay:   PanelContainer
 var note_edit:      TextEdit
 var note_text_lbl:  Label
 
-# ── Рюкзак-инвентарь (Backpack Inventory - 6 слотов) ──
-var backpack_overlay: Control = null
-var backpack_container: Control = null
-var backpack_dim_rect: ColorRect = null
-var backpack_slot_buttons: Array[Button] = []
-var backpack_active_lbl: Label = null
-var backpack_desc_lbl: Label = null
-var backpack_nav_hint: Label = null
-var backpack_close_btn: Button = null
-var backpack_cursor_index: int = 0
-var backpack_open_tween: Tween = null
 var hand_left_rect: TextureRect = null
 var hand_right_rect: TextureRect = null
 
@@ -109,6 +101,10 @@ var controls_help: Control = null
 # ── Пауза ──
 var pause_root: ColorRect = null
 var pause_first_btn: Button = null
+var pause_settings_btn: Button = null
+var pause_main: Control = null        # кнопки и список управления
+var pause_controls: Control = null
+var pause_settings: Control = null    # SettingsScreen.gd
 
 # ── Виджет микрофона (Real Mic Sound Detection) ──
 var mic_container: Control = null
@@ -149,8 +145,6 @@ func _ready() -> void:
 		GameManager.connect("throwables_changed", _on_throwables_changed)
 	if GameManager.has_signal("graphics_quality_changed"):
 		GameManager.connect("graphics_quality_changed", _on_gfx_quality_changed)
-	if GameManager.has_signal("backpack_toggled"):
-		GameManager.connect("backpack_toggled", _on_backpack_toggled)
 	if GameManager.has_signal("active_item_changed"):
 		GameManager.connect("active_item_changed", _on_active_item_changed)
 	if GameManager.has_signal("stamina_changed"):
@@ -204,10 +198,12 @@ func _build_ui() -> void:
 	hint_label.autowrap_mode        = TextServer.AUTOWRAP_WORD
 	hint_label.add_theme_font_size_override("font_size", 17)
 	hint_label.add_theme_color_override("font_color", HUD_TEXT)
-	hint_label.set_anchor_and_offset(SIDE_RIGHT, 0.90, 0)
-	hint_label.set_anchor_and_offset(SIDE_LEFT, 0.10, 0)
-	hint_label.set_anchor_and_offset(SIDE_BOTTOM, 1,   -134)
-	hint_label.set_anchor_and_offset(SIDE_TOP,    1,   -184)
+	# Между строкой действия (−75…−45) и субтитрами (от −114 и выше)
+	hint_label.set_anchor_and_offset(SIDE_RIGHT, 0.5, 310)
+	hint_label.set_anchor_and_offset(SIDE_LEFT, 0.5, -310)
+	hint_label.set_anchor_and_offset(SIDE_BOTTOM, 1,   -82)
+	hint_label.set_anchor_and_offset(SIDE_TOP,    1,   -108)
+	hint_label.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	hint_label.visible = false
 	root_ctrl.add_child(hint_label)
 
@@ -216,9 +212,6 @@ func _build_ui() -> void:
 
 	# ── Оверлей укрытия (шкаф / кровать) ─────
 	_build_hiding_overlay()
-
-	# ── Оверлей походного рюкзака (6 слотов) ─
-	_build_backpack_ui()
 
 	# ── Что мешает открыть дверь ──
 	_build_door_info()
@@ -713,7 +706,7 @@ func _build_hiding_overlay() -> void:
 	oxygen_container.set_anchor_and_offset(SIDE_RIGHT, 0.5, 170)
 	oxygen_container.set_anchor_and_offset(SIDE_LEFT, 0.5, -170)
 	oxygen_container.set_anchor_and_offset(SIDE_BOTTOM, 1, -48)
-	oxygen_container.set_anchor_and_offset(SIDE_TOP, 1, -94)
+	oxygen_container.set_anchor_and_offset(SIDE_TOP, 1, -80)   # выше — строка «Взято: …»
 	hiding_overlay.add_child(oxygen_container)
 
 	oxygen_status_label = Label.new()
@@ -763,13 +756,13 @@ func set_hiding_mode(mode: String) -> void:
 		hiding_right_panel.visible = false
 		if wardrobe_slats: wardrobe_slats.visible = false
 		hiding_top_panel.visible = false
-		hiding_prompt.text = "[ЛКМ / RT] Выйти    [Q / Y, зажать] Не дышать"
+		hiding_prompt.text = GameManager.key_names("[ЛКМ / RT] Выйти    [Q / Y, зажать] Не дышать")
 	elif mode == "bed":
 		hiding_left_panel.visible = false
 		hiding_right_panel.visible = false
 		if wardrobe_slats: wardrobe_slats.visible = false
 		hiding_top_panel.visible = true
-		hiding_prompt.text = "[ЛКМ / RT] Вылезти    [Q / Y, зажать] Не дышать"
+		hiding_prompt.text = GameManager.key_names("[ЛКМ / RT] Вылезти    [Q / Y, зажать] Не дышать")
 
 # ══════════════════════════════════════════════
 #  ВИДЖЕТ МИКРОФОНА (ЗВУКОВАЯ РЕАКЦИЯ ИИ)
@@ -850,8 +843,9 @@ func _build_stare_overlay() -> void:
 	stare_warning_lbl.add_theme_color_override("font_color", HUD_ACCENT)
 	stare_warning_lbl.set_anchor_and_offset(SIDE_RIGHT, 0.95, 0)
 	stare_warning_lbl.set_anchor_and_offset(SIDE_LEFT, 0.05, 0)
-	stare_warning_lbl.set_anchor_and_offset(SIDE_BOTTOM, 0.90, 0)
-	stare_warning_lbl.set_anchor_and_offset(SIDE_TOP, 0.80, 0)
+	# Выше субтитров: шёпот снаружи и «задержи дыхание» бывают одновременно
+	stare_warning_lbl.set_anchor_and_offset(SIDE_BOTTOM, 0.68, 0)
+	stare_warning_lbl.set_anchor_and_offset(SIDE_TOP, 0.61, 0)
 	stare_overlay.add_child(stare_warning_lbl)
 
 # ══════════════════════════════════════════════
@@ -1028,7 +1022,7 @@ func _on_monster_stare_changed(active: bool, _spot_type: String, witnessed: bool
 		return
 
 	# Никаких 2D фото-скримеров! Во время слежки — только напряженная виньетка и предупреждение задержки дыхания
-	var btn_hint = "[LB / R3]" if (GameManager and GameManager.is_gamepad) else "[Q]"
+	var btn_hint: String = GameManager.key_names("[Q / Y, зажать]")
 	if witnessed:
 		stare_warning_lbl.text = "%s  Задержи дыхание. Оно рядом." % btn_hint
 		stare_warning_lbl.add_theme_color_override("font_color", HUD_ACCENT)
@@ -1069,147 +1063,6 @@ func _on_throwables_changed(count: int) -> void:
 	if bottle_icon:
 		bottle_icon.modulate = Color(1.0, 1.0, 1.0) if count > 0 else Color(0.25, 0.25, 0.25)
 
-# ══════════════════════════════════════════════
-#  ИНВЕНТАРЬ-РЮКЗАК (6 СЛОТОВ, МИНИМАЛИЗМ)
-# ══════════════════════════════════════════════
-func _build_backpack_ui() -> void:
-	backpack_overlay = Control.new()
-	backpack_overlay.name = "BackpackOverlay"
-	backpack_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
-	backpack_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	backpack_overlay.visible = false
-	root_ctrl.add_child(backpack_overlay)
-
-	# Затемнение заднего плана
-	backpack_dim_rect = ColorRect.new()
-	backpack_dim_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
-	backpack_dim_rect.color = Color(0.0, 0.0, 0.0, 0.0)
-	backpack_dim_rect.mouse_filter = Control.MOUSE_FILTER_STOP
-	backpack_dim_rect.gui_input.connect(func(ev: InputEvent):
-		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
-			GameManager.close_backpack()
-	)
-	backpack_overlay.add_child(backpack_dim_rect)
-
-	backpack_container = PanelContainer.new()
-	backpack_container.name = "BackpackContainer"
-	backpack_container.size = Vector2(580, 240)
-	backpack_container.custom_minimum_size = Vector2(580, 240)
-	backpack_container.pivot_offset = Vector2(290, 120)
-	backpack_container.set_anchors_preset(Control.PRESET_CENTER)
-	backpack_container.offset_left = -290
-	backpack_container.offset_right = 290
-	backpack_container.offset_top = -120
-	backpack_container.offset_bottom = 120
-	backpack_overlay.add_child(backpack_container)
-
-	var main_vb = VBoxContainer.new()
-	main_vb.add_theme_constant_override("separation", 10)
-	backpack_container.add_child(main_vb)
-
-	# 1. Заголовок
-	var header_hb = HBoxContainer.new()
-	main_vb.add_child(header_hb)
-
-	var title_lbl = Label.new()
-	title_lbl.text = "РЮКЗАК"
-	title_lbl.add_theme_font_override("font", VHSOverlay.tracked_font(3))
-	title_lbl.add_theme_font_size_override("font_size", 16)
-	title_lbl.add_theme_color_override("font_color", HUD_TEXT)
-	header_hb.add_child(title_lbl)
-
-	var spacer = Control.new()
-	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	header_hb.add_child(spacer)
-
-	var close_btn = Button.new()
-	close_btn.text = "TAB  ЗАКРЫТЬ"
-	close_btn.add_theme_font_size_override("font_size", 13)
-	close_btn.pressed.connect(func():
-		GameManager.close_backpack()
-	)
-	backpack_close_btn = close_btn
-	header_hb.add_child(close_btn)
-
-	# 2. Ряд из 6 слотов
-	var slots_hb = HBoxContainer.new()
-	slots_hb.alignment = BoxContainer.ALIGNMENT_CENTER
-	slots_hb.add_theme_constant_override("separation", 8)
-	main_vb.add_child(slots_hb)
-
-	backpack_slot_buttons.clear()
-	for i in range(GameManager.MAX_BACKPACK_SLOTS):
-		var btn = Button.new()
-		btn.custom_minimum_size = Vector2(82, 82)
-		btn.size = Vector2(82, 82)
-		btn.focus_mode = Control.FOCUS_NONE
-		btn.mouse_filter = Control.MOUSE_FILTER_STOP
-
-		var slot_idx = i
-		btn.gui_input.connect(func(ev: InputEvent):
-			if ev is InputEventMouseButton and ev.pressed:
-				if ev.button_index == MOUSE_BUTTON_LEFT:
-					_on_slot_clicked(slot_idx)
-				elif ev.button_index == MOUSE_BUTTON_RIGHT:
-					_on_slot_right_clicked(slot_idx)
-		)
-		btn.mouse_entered.connect(func(): _on_slot_hovered(slot_idx))
-
-		slots_hb.add_child(btn)
-		backpack_slot_buttons.append(btn)
-
-	# 3. Описание выбранного предмета
-	backpack_active_lbl = Label.new()
-	backpack_active_lbl.add_theme_font_size_override("font_size", 15)
-	backpack_active_lbl.add_theme_color_override("font_color", HUD_TEXT)
-	main_vb.add_child(backpack_active_lbl)
-
-	backpack_desc_lbl = Label.new()
-	backpack_desc_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD
-	backpack_desc_lbl.custom_minimum_size = Vector2(540, 0)
-	backpack_desc_lbl.add_theme_font_size_override("font_size", 14)
-	backpack_desc_lbl.add_theme_color_override("font_color", HUD_DIM)
-	main_vb.add_child(backpack_desc_lbl)
-
-	# 4. Подсказка
-	var nav_hint = Label.new()
-	nav_hint.add_theme_font_size_override("font_size", 13)
-	nav_hint.add_theme_color_override("font_color", HUD_DIM)
-	backpack_nav_hint = nav_hint
-	main_vb.add_child(nav_hint)
-
-func _on_backpack_toggled(is_open: bool) -> void:
-	if not backpack_overlay or not backpack_container:
-		return
-
-	if backpack_open_tween and backpack_open_tween.is_valid():
-		backpack_open_tween.kill()
-
-	if is_open:
-		backpack_cursor_index = GameManager.active_item_index if GameManager.active_item_index >= 0 else 0
-		if hotbar_container:
-			hotbar_container.visible = false
-		backpack_overlay.visible = true
-		_refresh_backpack()
-		_update_backpack_desc(backpack_cursor_index)
-		_play_ui_sound("res://assets/audio/bag_open.wav", -3.5)
-
-		var vp_size = get_viewport().get_visible_rect().size
-		var target_y = (vp_size.y - backpack_container.size.y) * 0.5
-		backpack_container.position.y = target_y
-		backpack_dim_rect.color.a = 0.65
-
-		if GameManager.is_gamepad:
-			call_deferred("_warp_mouse_to_slot", backpack_cursor_index)
-	else:
-		_play_ui_sound("res://assets/audio/bag_close.wav", -3.5)
-		backpack_dim_rect.color.a = 0.0
-		backpack_overlay.visible = false
-		if hotbar_container:
-			hotbar_container.visible = true
-			_refresh_hotbar()
-			_flash_hotbar()
-
 func _play_ui_sound(path: String, volume_db: float = 0.0) -> void:
 	if ResourceLoader.exists(path):
 		var asp = AudioStreamPlayer.new()
@@ -1220,167 +1073,8 @@ func _play_ui_sound(path: String, volume_db: float = 0.0) -> void:
 		asp.finished.connect(asp.queue_free)
 
 func _on_active_item_changed(_idx: int, _item: Dictionary) -> void:
-	_refresh_backpack()
 	_refresh_hotbar()
 	_flash_hotbar()
-
-func _on_slot_clicked(idx: int) -> void:
-	var items = GameManager.get_backpack_items()
-	if idx >= 0 and idx < items.size():
-		var itm = items[idx]
-		if itm.get("id", "empty") != "empty":
-			_play_ui_sound("res://assets/audio/bag_item_select.wav", -4.5)
-			GameManager.set_active_backpack_slot(idx)
-			_refresh_backpack()
-		else:
-			_update_backpack_desc(idx)
-
-func _on_slot_right_clicked(idx: int) -> void:
-	var items = GameManager.get_backpack_items()
-	if idx >= 0 and idx < items.size():
-		var itm = items[idx]
-		if itm.get("id", "empty") != "empty":
-			var ok = GameManager.drop_backpack_slot(idx)
-			if ok:
-				_play_ui_sound("res://assets/audio/bag_item_select.wav", -2.5)
-				_refresh_backpack()
-				_refresh_hotbar()
-
-func _on_slot_hovered(idx: int) -> void:
-	backpack_cursor_index = idx
-	_update_backpack_desc(idx)
-
-func _warp_mouse_to_slot(idx: int) -> void:
-	if idx >= 0 and idx < backpack_slot_buttons.size():
-		var btn = backpack_slot_buttons[idx]
-		if btn and btn.is_inside_tree():
-			get_viewport().warp_mouse(btn.get_global_rect().get_center())
-
-func _handle_gamepad_backpack_click(is_right_click: bool = false) -> void:
-	var mpos = get_viewport().get_mouse_position()
-	if not is_right_click:
-		if backpack_close_btn and backpack_close_btn.is_inside_tree() and backpack_close_btn.get_global_rect().has_point(mpos):
-			GameManager.close_backpack()
-			return
-
-	var target_slot = -1
-	for i in range(backpack_slot_buttons.size()):
-		var btn = backpack_slot_buttons[i]
-		if btn and btn.is_inside_tree() and btn.get_global_rect().has_point(mpos):
-			target_slot = i
-			break
-
-	if target_slot == -1:
-		target_slot = backpack_cursor_index
-
-	if target_slot >= 0 and target_slot < 6:
-		backpack_cursor_index = target_slot
-		if is_right_click:
-			_on_slot_right_clicked(target_slot)
-		else:
-			_on_slot_clicked(target_slot)
-
-func _process_backpack_gamepad_cursor(delta: float) -> void:
-	var sx: float = Input.get_joy_axis(0, JOY_AXIS_LEFT_X)
-	var sy: float = Input.get_joy_axis(0, JOY_AXIS_LEFT_Y)
-	if absf(sx) < 0.18 and absf(sy) < 0.18:
-		sx = Input.get_joy_axis(0, JOY_AXIS_RIGHT_X)
-		sy = Input.get_joy_axis(0, JOY_AXIS_RIGHT_Y)
-
-	if absf(sx) > 0.18 or absf(sy) > 0.18:
-		GameManager.is_gamepad = true
-		var cur_pos = get_viewport().get_mouse_position()
-		var move_speed = 950.0
-		var target_pos = cur_pos + Vector2(sx, sy) * move_speed * delta
-		var vp_rect = get_viewport().get_visible_rect()
-		target_pos.x = clampf(target_pos.x, 2.0, vp_rect.size.x - 2.0)
-		target_pos.y = clampf(target_pos.y, 2.0, vp_rect.size.y - 2.0)
-		get_viewport().warp_mouse(target_pos)
-
-		for i in range(backpack_slot_buttons.size()):
-			var btn = backpack_slot_buttons[i]
-			if btn and btn.is_inside_tree() and btn.get_global_rect().has_point(target_pos):
-				if backpack_cursor_index != i:
-					backpack_cursor_index = i
-					_update_backpack_desc(backpack_cursor_index)
-					_refresh_backpack()
-				break
-
-func _refresh_backpack() -> void:
-	if backpack_slot_buttons.is_empty():
-		return
-	if backpack_nav_hint:
-		if GameManager.is_gamepad:
-			backpack_nav_hint.text = "[A] Взять в руку    [LT / Y] Выбросить    [B] Закрыть"
-		else:
-			backpack_nav_hint.text = "[ЛКМ] Взять в руку    [ПКМ] Выбросить"
-	var items = GameManager.get_backpack_items()
-	var act_idx = GameManager.active_item_index
-
-	for i in range(backpack_slot_buttons.size()):
-		var btn = backpack_slot_buttons[i]
-		for c in btn.get_children():
-			c.queue_free()
-
-		var is_active = GameManager.is_slot_in_hand(i)
-		var is_cursor = (GameManager.is_gamepad and i == backpack_cursor_index)
-		var itm = items[i] if i < items.size() else null
-		var has_item = (itm != null and itm.get("id", "empty") != "empty")
-
-		var s = StyleBoxFlat.new()
-		s.bg_color = Color(1, 1, 1, 0.09) if has_item else Color(1, 1, 1, 0.03)
-		if is_active and has_item:
-			s.bg_color = Color(1, 1, 1, 0.14)
-			s.border_width_bottom = 2
-			s.border_color = HUD_ACCENT
-		if is_cursor:
-			s.border_width_left = 1
-			s.border_width_right = 1
-			s.border_width_top = 1
-			s.border_width_bottom = 1
-			s.border_color = HUD_TEXT
-
-		var sh = s.duplicate()
-		sh.bg_color = Color(1, 1, 1, s.bg_color.a + 0.07)
-		btn.add_theme_stylebox_override("normal", s)
-		btn.add_theme_stylebox_override("hover", sh)
-		btn.add_theme_stylebox_override("pressed", sh)
-
-		var num_lbl = Label.new()
-		num_lbl.text = str(i + 1)
-		num_lbl.position = Vector2(6, 3)
-		num_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		num_lbl.add_theme_font_size_override("font_size", 11)
-		num_lbl.add_theme_color_override("font_color", HUD_DIM)
-		btn.add_child(num_lbl)
-
-		if not has_item:
-			continue
-
-		var name_lbl = Label.new()
-		var cnt_val = itm.get("count", 1)
-		name_lbl.text = str(itm["name"]) + (" x%d" % cnt_val if cnt_val > 1 else "")
-		name_lbl.position = Vector2(4, 20)
-		name_lbl.size = Vector2(74, 50)
-		name_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		name_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		name_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		name_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		name_lbl.add_theme_font_size_override("font_size", 13)
-		name_lbl.add_theme_color_override("font_color", HUD_TEXT)
-		btn.add_child(name_lbl)
-
-		# Цвет важен только там, где он что-то значит: ключи и предохранители
-		var chip_color = _item_chip_color(itm)
-		if chip_color.a > 0.0:
-			var chip = ColorRect.new()
-			chip.color = chip_color
-			chip.position = Vector2(29, 72)
-			chip.size = Vector2(24, 3)
-			chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			btn.add_child(chip)
-
-	_update_backpack_desc(act_idx)
 
 func _item_chip_color(itm: Dictionary) -> Color:
 	if itm.has("key_id"):
@@ -1391,20 +1085,6 @@ func _item_chip_color(itm: Dictionary) -> Color:
 		"fuse_blue": return Color(0.25, 0.5, 0.95)
 		"fuse_green": return Color(0.25, 0.8, 0.35)
 	return Color(0, 0, 0, 0)
-
-func _update_backpack_desc(idx: int) -> void:
-	if not backpack_desc_lbl or not backpack_active_lbl:
-		return
-	var items = GameManager.get_backpack_items()
-	if idx >= 0 and idx < items.size():
-		var itm = items[idx]
-		if itm.get("id", "empty") != "empty":
-			var in_hand = "  (в руке)" if GameManager.is_slot_in_hand(idx) else ""
-			backpack_active_lbl.text = str(itm["name"]) + in_hand
-			backpack_desc_lbl.text = itm.get("desc", "")
-			return
-	backpack_active_lbl.text = "Пусто"
-	backpack_desc_lbl.text = ""
 
 # ══════════════════════════════════════════════
 #  Helpers
@@ -1445,10 +1125,6 @@ func _process(delta: float) -> void:
 			hotbar_container.modulate.a = lerpf(hotbar_container.modulate.a, 1.0, delta * 12.0)
 		else:
 			hotbar_container.modulate.a = lerpf(hotbar_container.modulate.a, 0.85, delta * 2.5)
-
-	# ── Виртуальный курсор мыши на стике геймпада при открытом рюкзаке ──
-	if GameManager and GameManager.is_backpack_open:
-		_process_backpack_gamepad_cursor(delta)
 
 	# ── Динамическая виньетка страха: нарастает по мере приближения монстра ──
 	_update_proximity_fear(delta)
@@ -1499,7 +1175,7 @@ func _update_proximity_fear(delta: float) -> void:
 	var player = GameManager.player_ref
 	var target_alpha = 0.0
 	var tint = Color(0.12, 0.015, 0.02)
-	if is_instance_valid(enemy) and is_instance_valid(player):
+	if is_instance_valid(enemy) and is_instance_valid(player) and enemy.visible:
 		var dist = player.global_position.distance_to(enemy.global_position)
 		var enemy_state = enemy.get("state")
 		var is_hunting = enemy_state != null and int(enemy_state) in [3, 6]
@@ -1519,42 +1195,13 @@ func _update_proximity_fear(delta: float) -> void:
 func show_hint(text: String, duration: float = 3.5) -> void:
 	if not hint_label:
 		return
-	if GameManager.is_gamepad:
-		text = _format_gamepad_hints(text)
-	hint_label.text = text
+	hint_label.text = GameManager.key_names(text)
 	hint_label.visible = true
 	hint_label.modulate.a = 1.0
 	hint_timer = duration
 
-func _format_gamepad_hints(text: String) -> String:
-	var t = text
-	t = t.replace("[E]", "[RT]")
-	t = t.replace("[E ", "[RT ")
-	t = t.replace("[E / Esc]", "[RT / B]")
-	t = t.replace("[C / E / WASD]", "[B / RT / Стик]")
-	t = t.replace("[Таб]", "[X]")
-	t = t.replace("[Tab]", "[X]")
-	t = t.replace("[ПКМ]", "[LT / Y]")
-	t = t.replace("[ЛКМ]", "[RT]")
-	t = t.replace("[Shift]", "[LB]")
-	t = t.replace("[F]", "[D-Pad ▲]")
-	t = t.replace("[Q]", "[LB / R3]")
-	t = t.replace("[G]", "[D-Pad ▼]")
-	t = t.replace("[Колесико]", "[D-Pad ◄/►]")
-	t = t.replace("[◄", "[D-Pad ◄")
-	t = t.replace("[C]", "[B]")
-	t = t.replace("[Space]", "[A]")
-	t = t.replace("[Пробел]", "[A]")
-	t = t.replace("[Ctrl]", "[B]")
-	t = t.replace("[Esc]", "[Start]")
-	return t
-
 func show_interact_hint(text: String) -> void:
-	if GameManager.is_gamepad:
-		text = _format_gamepad_hints(text)
-	else:
-		text = text.replace("[E]", "[ЛКМ / E]")
-	interact_lbl.text = text
+	interact_lbl.text = GameManager.key_names(text)
 
 func show_alert(_t: String) -> void:
 	pass   # убрали, не нужен
@@ -1589,7 +1236,6 @@ func _refresh_inventory() -> void:
 			if battery_lbl: battery_lbl.add_theme_color_override("font_color", Color(0.65, 0.65, 0.65))
 		if battery_lbl: battery_lbl.text = "%d/%d" % [b_cnt, GameManager.MAX_BATTERY_CELLS]
 
-	_refresh_backpack()
 	_refresh_hotbar()
 	_flash_hotbar()
 
@@ -1713,81 +1359,22 @@ func _unhandled_input(event: InputEvent) -> void:
 			return
 
 	if event is InputEventKey and event.pressed and not event.echo:
-		if event.keycode == KEY_TAB or event.keycode == KEY_X:
-			GameManager.toggle_backpack()
-			get_viewport().set_input_as_handled()
-			return
-		elif event.keycode == KEY_ESCAPE:
-			if GameManager.is_backpack_open:
-				GameManager.close_backpack()
-				get_viewport().set_input_as_handled()
-				return
-			elif GameManager.game_ended:
+		if event.keycode == KEY_ESCAPE:
+			if GameManager.game_ended:
 				clear_end_screens()
 				get_viewport().set_input_as_handled()
 				get_tree().change_scene_to_file("res://scenes/Menu.tscn")
-				return
 			elif _can_pause():
 				_open_pause()
 				get_viewport().set_input_as_handled()
-				return
-		elif GameManager.is_backpack_open and event.keycode >= KEY_1 and event.keycode <= KEY_6:
-			var slot_idx = event.keycode - KEY_1
-			backpack_cursor_index = slot_idx
-			_on_slot_clicked(slot_idx)
+	elif event is InputEventJoypadButton and event.pressed and event.button_index == JOY_BUTTON_START:
+		if GameManager.game_ended:
+			clear_end_screens()
 			get_viewport().set_input_as_handled()
-			return
-
-	if GameManager.is_backpack_open:
-		if event is InputEventJoypadButton and event.pressed:
-			GameManager.is_gamepad = true
-			if event.button_index == JOY_BUTTON_DPAD_LEFT:
-				backpack_cursor_index = posmod(backpack_cursor_index - 1, 6)
-				_update_backpack_desc(backpack_cursor_index)
-				_refresh_backpack()
-				_warp_mouse_to_slot(backpack_cursor_index)
-				get_viewport().set_input_as_handled()
-				return
-			elif event.button_index == JOY_BUTTON_DPAD_RIGHT:
-				backpack_cursor_index = posmod(backpack_cursor_index + 1, 6)
-				_update_backpack_desc(backpack_cursor_index)
-				_refresh_backpack()
-				_warp_mouse_to_slot(backpack_cursor_index)
-				get_viewport().set_input_as_handled()
-				return
-			elif event.button_index == JOY_BUTTON_A:
-				_handle_gamepad_backpack_click(false)
-				get_viewport().set_input_as_handled()
-				return
-			elif event.button_index in [JOY_BUTTON_Y, JOY_BUTTON_LEFT_SHOULDER]:
-				_handle_gamepad_backpack_click(true)
-				get_viewport().set_input_as_handled()
-				return
-			elif event.button_index in [JOY_BUTTON_B, JOY_BUTTON_X, JOY_BUTTON_START, JOY_BUTTON_BACK]:
-				GameManager.close_backpack()
-				get_viewport().set_input_as_handled()
-				return
-		elif event is InputEventJoypadMotion:
-			if event.axis == JOY_AXIS_TRIGGER_LEFT and event.axis_value > 0.5:
-				_handle_gamepad_backpack_click(true)
-				get_viewport().set_input_as_handled()
-				return
-	else:
-		if event is InputEventJoypadButton and event.pressed:
-			if event.button_index == JOY_BUTTON_X:
-				GameManager.toggle_backpack()
-				get_viewport().set_input_as_handled()
-				return
-			elif event.button_index == JOY_BUTTON_START:
-				if GameManager.game_ended:
-					clear_end_screens()
-					get_viewport().set_input_as_handled()
-					get_tree().change_scene_to_file("res://scenes/Menu.tscn")
-					return
-				elif _can_pause():
-					_open_pause()
-					get_viewport().set_input_as_handled()
-					return
+			get_tree().change_scene_to_file("res://scenes/Menu.tscn")
+		elif _can_pause():
+			_open_pause()
+			get_viewport().set_input_as_handled()
 
 func _show_death_screen() -> void:
 	clear_end_screens()
@@ -2175,23 +1762,28 @@ func _update_tape_counter(delta: float) -> void:
 # ──────────────────────────────────────────────
 #  Подсказка по кнопкам в начале игры
 # ──────────────────────────────────────────────
-func _add_controls_rows(parent: Control, rows: Array, x: float, y: float, step: float) -> void:
-	for i in range(rows.size()):
+func _add_controls_rows(parent: Control, rows: Array, x: float, y: float, step: float, gap: float = 96.0) -> void:
+	var line := 0
+	for row in rows:
+		var key: String = row[2] if GameManager.is_gamepad else row[0]
+		if key == "":
+			continue
 		var key_lbl = Label.new()
-		key_lbl.text = rows[i][0]
-		key_lbl.position = Vector2(x, y + i * step)
+		key_lbl.text = key
+		key_lbl.position = Vector2(x, y + line * step)
 		key_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		key_lbl.add_theme_font_size_override("font_size", 14)
 		key_lbl.add_theme_color_override("font_color", HUD_TEXT)
 		parent.add_child(key_lbl)
 
 		var act_lbl = Label.new()
-		act_lbl.text = rows[i][1]
-		act_lbl.position = Vector2(x + 96, y + i * step)
+		act_lbl.text = row[1]
+		act_lbl.position = Vector2(x + gap, y + line * step)
 		act_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		act_lbl.add_theme_font_size_override("font_size", 14)
 		act_lbl.add_theme_color_override("font_color", HUD_DIM)
 		parent.add_child(act_lbl)
+		line += 1
 
 # Подсказка по клавишам показывается один раз за запуск игры, а не на каждой карте
 static var _controls_help_shown := false
@@ -2206,12 +1798,16 @@ func _build_controls_help() -> void:
 	controls_help.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root_ctrl.add_child(controls_help)
 
+	var light = ["F", "фонарик", "D-Pad ▲"]
+	# Подвал: фонарик разбит, зато надо уметь не дышать
+	if GameManager.wake_in_basement and not preload("res://scripts/SaveGame.gd").skip_basement:
+		light = ["Q (зажать)", "не дышать", "Y (зажать)"]
 	var rows = [
-		["WASD", "идти"],
-		["ЛКМ / E", "действие"],
-		["F", "фонарик"],
-		["1–5", "предметы"],
-		["ESC", "пауза и все кнопки"],
+		["WASD", "идти", "левый стик"],
+		["ЛКМ / E", "действие", "RT"],
+		light,
+		["1–5", "предметы", "X"],
+		["ESC", "пауза и все кнопки", "START"],
 	]
 	# Выше пяти ячеек предметов, чтобы не налезать на них
 	_add_controls_rows(controls_help, rows, 30.0, 462.0, 24.0)
@@ -2235,7 +1831,7 @@ func _can_pause() -> bool:
 		return false
 	var player = GameManager.player_ref
 	if is_instance_valid(player):
-		if player.get("is_hiding") == true or player.get("is_peeking_keyhole") == true or player.get("is_in_cutscene") == true:
+		if player.get("is_peeking_keyhole") == true or player.get("is_in_cutscene") == true:
 			return false
 	return true
 
@@ -2248,7 +1844,7 @@ func _make_pause_button(text: String, y: float, cb: Callable) -> Button:
 	btn.add_theme_font_override("font", VHSOverlay.tracked_font(3))
 	btn.add_theme_font_size_override("font_size", 18)
 	btn.pressed.connect(cb)
-	pause_root.add_child(btn)
+	pause_main.add_child(btn)
 
 	var bar = ColorRect.new()
 	bar.color = Color(1.0, 0.07, 0.05)
@@ -2263,12 +1859,22 @@ func _make_pause_button(text: String, y: float, cb: Callable) -> Button:
 	return btn
 
 func _build_pause_menu() -> void:
+	# Выше задач, субтитров и телефона, ниже помех кассеты
+	var pause_layer := CanvasLayer.new()
+	pause_layer.name = "PauseLayer"
+	pause_layer.layer = 120
+	add_child(pause_layer)
 	pause_root = ColorRect.new()
 	pause_root.name = "PauseMenu"
-	pause_root.color = Color(0.0, 0.0, 0.0, 0.72)
+	pause_root.color = Color(0.0, 0.0, 0.0, 0.86)
 	pause_root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	pause_root.visible = false
-	root_ctrl.add_child(pause_root)
+	pause_layer.add_child(pause_root)
+
+	pause_main = Control.new()
+	pause_main.set_anchors_preset(Control.PRESET_FULL_RECT)
+	pause_main.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pause_root.add_child(pause_main)
 
 	var title = Label.new()
 	title.text = "ПАУЗА"
@@ -2276,28 +1882,53 @@ func _build_pause_menu() -> void:
 	title.add_theme_font_override("font", VHSOverlay.tracked_font(5))
 	title.add_theme_font_size_override("font_size", 24)
 	title.add_theme_color_override("font_color", HUD_TEXT)
-	pause_root.add_child(title)
+	pause_main.add_child(title)
 
 	pause_first_btn = _make_pause_button("ПРОДОЛЖИТЬ", 258.0, _close_pause)
-	_make_pause_button("НАЧАТЬ ЗАНОВО", 295.0, func():
+	pause_settings_btn = _make_pause_button("НАСТРОЙКИ", 295.0, _open_pause_settings)
+	_make_pause_button("НАЧАТЬ ГЛАВУ ЗАНОВО", 332.0, func():
 		get_tree().paused = false
 		GameManager.reset_state()
 		_restart_chapter()
 	)
-	_make_pause_button("В ГЛАВНОЕ МЕНЮ", 332.0, func():
+	_make_pause_button("В ГЛАВНОЕ МЕНЮ", 369.0, func():
 		get_tree().paused = false
 		GameManager.reset_state()
 		get_tree().change_scene_to_file("res://scenes/Menu.tscn")
 	)
+	var note = Label.new()
+	note.text = "Игра запоминает начало каждой главы."
+	note.position = Vector2(97, 418)
+	note.add_theme_font_size_override("font_size", 14)
+	note.add_theme_color_override("font_color", HUD_DIM)
+	pause_main.add_child(note)
 
+	pause_controls = Control.new()
+	pause_controls.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pause_main.add_child(pause_controls)
+
+	pause_settings = preload("res://scripts/SettingsScreen.gd").new(preload("res://scripts/SettingsScreen.gd").PAUSE_ROWS)
+	pause_settings.closed.connect(func():
+		pause_main.visible = true
+		pause_settings_btn.grab_focus())
+	pause_root.add_child(pause_settings)
+
+func _open_pause_settings() -> void:
+	pause_main.visible = false
+	pause_settings.call("open")
+
+# Список кнопок справа: клавиши или геймпад — смотря чем играют сейчас
+func _fill_pause_controls() -> void:
+	for n in pause_controls.get_children():
+		n.queue_free()
 	var ctrl_title = Label.new()
 	ctrl_title.text = "УПРАВЛЕНИЕ"
-	ctrl_title.position = Vector2(620, 262)
+	ctrl_title.position = Vector2(620, 182)
 	ctrl_title.add_theme_font_override("font", VHSOverlay.tracked_font(3))
 	ctrl_title.add_theme_font_size_override("font_size", 15)
 	ctrl_title.add_theme_color_override("font_color", HUD_DIM)
-	pause_root.add_child(ctrl_title)
-	_add_controls_rows(pause_root, CONTROLS_LIST, 620.0, 298.0, 25.0)
+	pause_controls.add_child(ctrl_title)
+	_add_controls_rows(pause_controls, CONTROLS_LIST, 620.0, 218.0, 27.0, 150.0)
 
 # Заново — с начала текущей главы: перезагрузка карты «Шоссе» всегда возвращала в главу 1
 func _restart_chapter() -> void:
@@ -2305,7 +1936,11 @@ func _restart_chapter() -> void:
 		get_tree().reload_current_scene()
 
 func _open_pause() -> void:
+	_fill_pause_controls()
+	pause_main.visible = true
+	pause_settings.visible = false
 	pause_root.visible = true
+	root_ctrl.visible = false      # полоски и ячейки под меню только мешают
 	get_tree().paused = true
 	Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
 	pause_first_btn.grab_focus()
@@ -2313,5 +1948,6 @@ func _open_pause() -> void:
 
 func _close_pause() -> void:
 	pause_root.visible = false
+	root_ctrl.visible = true
 	get_tree().paused = false
 	Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)

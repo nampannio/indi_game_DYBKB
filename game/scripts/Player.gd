@@ -221,12 +221,6 @@ func _setup_input_map() -> void:
 		_joy_motion_event(JOY_AXIS_TRIGGER_LEFT, 1.0)
 	])
 
-	# 8. Рюкзак-инвентарь: Tab + Кнопка X на геймпаде
-	_register_action("toggle_backpack", [
-		_key_event(KEY_TAB),
-		_joy_btn_event(JOY_BUTTON_X)
-	])
-
 	# 9. Задержка дыхания (ТОЛЬКО В ШКАФУ): Q + Кнопка Y на геймпаде
 	_register_action("lean_left", [_key_event(KEY_Z)])
 	_register_action("lean_right", [_key_event(KEY_V)])
@@ -562,20 +556,36 @@ func _unhandled_input(event: InputEvent) -> void:
 			head.rotation.x = clamp(head.rotation.x, deg_to_rad(-82), deg_to_rad(82))
 
 
+# Убирает подсказку, прицел и обводку: дальше управляет сценка, и обновлять их некому
+var _hover_cleared := false
+
+func clear_hover() -> void:
+	_remove_highlight()
+	if GameManager.ui_ref:
+		GameManager.ui_ref.call("show_interact_hint", "")
+		GameManager.ui_ref.call("set_crosshair_hover", false)
+		GameManager.ui_ref.call("update_escape_checklist", {})
+		GameManager.ui_ref.call("update_door_inspector", {})
+
+
 # ──────────────────────────────────────────────
 #  Физический цикл
 # ──────────────────────────────────────────────
 func _physics_process(delta: float) -> void:
 	if is_dead or is_in_cutscene:
 		velocity = Vector3.ZERO
+		if not _hover_cleared:
+			_hover_cleared = true
+			clear_hover()
 		return
+	_hover_cleared = false
 	auto_jump_cooldown = maxf(0.0, auto_jump_cooldown - delta)
 
 	# ── Сэмплирование аналоговых курков и кнопок геймпада ──
 	var joy_rt_axis: float = Input.get_joy_axis(0, JOY_AXIS_TRIGGER_RIGHT)
 	var joy_lt_axis: float = Input.get_joy_axis(0, JOY_AXIS_TRIGGER_LEFT)
-	var rt_is_down: bool = joy_rt_axis > 0.35
-	var lt_is_down: bool = joy_lt_axis > 0.35
+	var rt_is_down: bool = joy_rt_axis >= InputMap.action_get_deadzone("interact")
+	var lt_is_down: bool = joy_lt_axis >= InputMap.action_get_deadzone("drop_item")
 	var rt_just_pressed: bool = rt_is_down and not prev_joy_rt
 	var lt_just_pressed: bool = lt_is_down and not prev_joy_lt
 	prev_joy_rt = rt_is_down
@@ -690,7 +700,7 @@ func _physics_process(delta: float) -> void:
 			camera.position.x = sin(keyhole_t * 0.53) * 0.004
 			camera.rotation.z = sin(keyhole_t * 0.41) * 0.012
 
-		var move_in = Input.get_vector("move_left", "move_right", "move_forward", "move_backward")
+		var move_in = Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 		if move_in.length_squared() > 0.04 or Input.is_action_just_pressed("interact") or Input.is_action_just_pressed("jump") or Input.is_action_just_pressed("ui_cancel"):
 			exit_keyhole_peek()
 		elif peeking_door_ref and (not is_instance_valid(peeking_door_ref) or peeking_door_ref.get("is_open") == true):
@@ -724,9 +734,6 @@ func _physics_process(delta: float) -> void:
 		_update_hover_hint()
 		_update_flashlight(delta)
 		_update_heartbeat(delta)
-
-		if Input.is_action_just_pressed("ui_cancel"):
-			Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
 		return
 
 	var on_floor_now := is_on_floor()
@@ -986,9 +993,6 @@ func _physics_process(delta: float) -> void:
 	_update_heartbeat(delta)
 	_update_player_body(delta)
 
-	if Input.is_action_just_pressed("ui_cancel"):
-		Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
-
 	# Защита от падения в бездну
 	if global_position.y < -30.0:
 		velocity = Vector3.ZERO
@@ -1151,7 +1155,7 @@ func enter_hiding(node: Node3D) -> void:
 		return
 	if breath_sys and (breath_sys.get("exhale_active") == true or breath_sys.get("oxygen") <= 0.4):
 		if GameManager.ui_ref:
-			GameManager.ui_ref.call("show_hint", "Вы задыхаетесь! Нужно отдышаться перед тем, как прятаться!", 2.5)
+			GameManager.ui_ref.call("show_hint", "Сначала отдышись.", 2.5)
 		return
 	is_hiding = true
 	hiding_node = node
@@ -1339,7 +1343,7 @@ func force_eject_from_hiding() -> void:
 	velocity = forward_dir * 4.2 + Vector3.UP * 1.8
 	apply_cough_camera_trauma(1.5, 0.08)
 	if GameManager.ui_ref:
-		GameManager.ui_ref.call("show_hint", "КИСЛОРОД ЗАКОНЧИЛСЯ! Вы с громким кашлем вывалились из укрытия!", 4.0)
+		GameManager.ui_ref.call("show_hint", "Воздух кончился. Итан закашлялся.", 4.0)
 		if GameManager.ui_ref.has_method("flash_fear"):
 			GameManager.ui_ref.call("flash_fear", 0.85)
 
@@ -1580,7 +1584,7 @@ func _update_heartbeat(delta: float) -> void:
 	# Чем ближе враг — тем громче. При задержке дыхания — бьётся ещё быстрее!
 	var en = GameManager.enemy_ref if GameManager else null
 	if heart_audio:
-		if is_instance_valid(en) and en is Node3D and en.is_inside_tree() and not is_dead:
+		if is_instance_valid(en) and en is Node3D and en.is_inside_tree() and en.visible and not is_dead:
 			var dist_enemy: float = global_position.distance_to(en.global_position)
 			var max_enemy_dist: float = 24.0
 			var min_enemy_dist: float = 1.6
@@ -1846,7 +1850,7 @@ func _try_pick_up() -> void:
 		if GameManager.ui_ref and GameManager.ui_ref.has_method("show_hint"):
 			var DoorScript = load("res://scripts/Door.gd")
 			var th = DoorScript.get_lock_theme(kid)
-			GameManager.ui_ref.call("show_hint", "%s ключ №%d убран в рюкзак [Tab / X]" % [th["name"], kid], 3.5)
+			GameManager.ui_ref.call("show_hint", "Взято: %s ключ №%d" % [str(th["name"]).to_lower(), kid], 3.5)
 		inter_obj.queue_free()
 		return
 
@@ -1856,7 +1860,7 @@ func _try_pick_up() -> void:
 		GameManager.emit_signal("inventory_changed")
 		_play_pickup_sfx()
 		if GameManager.ui_ref and GameManager.ui_ref.has_method("show_hint"):
-			GameManager.ui_ref.call("show_hint", "Монтировка убрана в рюкзак [Tab / X]", 3.5)
+			GameManager.ui_ref.call("show_hint", "Взято: монтировка", 3.5)
 		inter_obj.queue_free()
 		return
 
@@ -1865,7 +1869,7 @@ func _try_pick_up() -> void:
 		GameManager.add_throwables(1)
 		_play_pickup_sfx()
 		if GameManager.ui_ref and GameManager.ui_ref.has_method("show_hint"):
-			GameManager.ui_ref.call("show_hint", "Бутылка убрана в рюкзак [Tab / X]", 3.5)
+			GameManager.ui_ref.call("show_hint", "Взято: бутылка", 3.5)
 		inter_obj.queue_free()
 		return
 
@@ -1874,7 +1878,7 @@ func _try_pick_up() -> void:
 		GameManager.add_road_flare(1)
 		_play_pickup_sfx()
 		if GameManager.ui_ref and GameManager.ui_ref.has_method("show_hint"):
-			GameManager.ui_ref.call("show_hint", "Сигнальная ракета убрана в рюкзак [Tab / X]", 3.5)
+			GameManager.ui_ref.call("show_hint", "Взято: сигнальная ракета. Зажечь — [H]", 3.5)
 		inter_obj.queue_free()
 		return
 
@@ -1883,7 +1887,7 @@ func _try_pick_up() -> void:
 		GameManager.pick_up_prop("alarm_clock", "Будильник")
 		_play_pickup_sfx()
 		if GameManager.ui_ref and GameManager.ui_ref.has_method("show_hint"):
-			GameManager.ui_ref.call("show_hint", "Будильник убран в рюкзак [Tab / X]", 3.5)
+			GameManager.ui_ref.call("show_hint", "Взято: будильник", 3.5)
 		inter_obj.queue_free()
 		return
 
@@ -1892,7 +1896,7 @@ func _try_pick_up() -> void:
 		GameManager.pick_up_prop("tv_remote", "Пульт ТВ")
 		_play_pickup_sfx()
 		if GameManager.ui_ref and GameManager.ui_ref.has_method("show_hint"):
-			GameManager.ui_ref.call("show_hint", "Пульт убран в рюкзак [Tab / X]", 3.5)
+			GameManager.ui_ref.call("show_hint", "Взято: пульт", 3.5)
 		inter_obj.queue_free()
 		return
 

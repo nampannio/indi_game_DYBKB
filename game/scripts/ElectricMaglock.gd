@@ -159,7 +159,7 @@ func shock_monster(monster: Node3D) -> void:
 			monster.call("_stun", 8.0)
 
 		if GameManager.ui_ref:
-			GameManager.ui_ref.call("show_hint", "Скинвокер получил удар током и отступает!", 3.0)
+			GameManager.ui_ref.call("show_hint", "Его ударило током. Оно отступает.", 3.0)
 
 func deactivate() -> void:
 	if not is_powered:
@@ -182,7 +182,7 @@ func deactivate() -> void:
 		door_parent.set_meta("is_electrified", false)
 
 	if GameManager.ui_ref:
-		GameManager.ui_ref.call("show_hint", "ЩЕЛЧОК! Электромагнитный замок обесточен! Дверь свободна.", 4.0)
+		GameManager.ui_ref.call("show_hint", "Замок обесточен. Дверь свободна.", 4.0)
 
 func _update_led_status() -> void:
 	var col = Color(0.95, 0.15, 0.10) if is_powered else Color(0.15, 0.95, 0.25)

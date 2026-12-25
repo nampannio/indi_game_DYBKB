@@ -278,6 +278,9 @@ var sub_box: VBoxContainer
 var speaker_label: Label
 var line_label: Label
 var warn_label: Label
+var _skip_label: Label
+var _skip_tween: Tween
+var _skip_asked := -100.0
 
 # Звук
 var muffle: AudioEffectLowPassFilter
@@ -395,7 +398,22 @@ func _unhandled_input(event: InputEvent) -> void:
 		skip = true
 	if skip:
 		get_viewport().set_input_as_handled()
-		_finish()
+		# Второе нажатие, как и в остальных кат-сценах (Cutscene.gd)
+		if _t - _skip_asked < Cutscene.SKIP_WINDOW:
+			_finish()
+		else:
+			_skip_asked = _t
+			_show_skip_label("Ещё раз — пропустить", 0.95)
+
+
+func _show_skip_label(text: String, alpha: float) -> void:
+	if _skip_tween and _skip_tween.is_valid():
+		_skip_tween.kill()
+	_skip_label.text = text
+	_skip_label.modulate.a = alpha
+	_skip_tween = create_tween()
+	_skip_tween.tween_interval(Cutscene.SKIP_WINDOW)
+	_skip_tween.tween_property(_skip_label, "modulate:a", 0.0, 0.6)
 
 # ──────────────────────────────────────────────────────────────────────────────
 #  Раскадровка: каждое событие срабатывает один раз в свой момент
@@ -2372,20 +2390,22 @@ func _build_overlay() -> void:
 	layer.add_child(sub_box)
 
 	# Строка из записки Сэма вспыхивает посреди экрана
-	warn_label = _make_label("НЕ ОГЛЯДЫВАЙСЯ", 48, Color(0.86, 0.12, 0.10))
+	warn_label = _make_label("НЕ ОБОРАЧИВАЙСЯ", 48, Color(0.86, 0.12, 0.10))
 	warn_label.set_anchors_preset(Control.PRESET_FULL_RECT)
 	warn_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	warn_label.add_theme_constant_override("outline_size", 10)
 	warn_label.modulate.a = 0.0
 	layer.add_child(warn_label)
 
-	var skip_label := _make_label("[Пробел] пропустить", 13, Color(0.62, 0.65, 0.72, 0.7))
+	var skip_label := _make_label("", 13, Color(0.72, 0.74, 0.78))
+	_skip_label = skip_label
 	skip_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	skip_label.anchor_left = 0.5
 	skip_label.anchor_right = 0.97
 	skip_label.anchor_top = 0.92
 	skip_label.anchor_bottom = 0.98
 	layer.add_child(skip_label)
+	_show_skip_label("Start — пропустить" if GameManager.is_gamepad else "Esc — пропустить", 0.55)
 
 func _update_overlay() -> void:
 	var shot := _shot()

@@ -41,6 +41,7 @@ var player_last_pos: Vector3 = Vector3.ZERO
 var monster_hunt_timer: float = 0.0
 
 const MAX_BACKPACK_SLOTS: int = 5   # пять ячеек внизу слева, клавиши [1]–[5]
+# Открыто окно с мышью (телефон, замок сундука, бумага): игрок стоит и не нажимает лишнего
 var is_backpack_open: bool = false
 var active_item_index: int = -1
 var show_viewmodel_arms: bool = false
@@ -53,6 +54,7 @@ var graphics_quality: String = "ultra"
 var vhs_enabled: bool = true
 var dynamic_resolution: bool = true
 const SETTINGS_PATH := "user://settings.cfg"
+const MAIN_SCENE := "res://scenes/Main.tscn"
 const QUALITY_SCALE := {"ultra": 1.0, "high": 1.0, "medium": 0.9, "low": 0.75}
 const MIN_SCALE: float = 0.6
 var _res_scale: float = 1.0
@@ -70,6 +72,7 @@ var intro_cutscene_played: bool = false
 # ──────────────────────────────────────────────
 const RESOLUTION_MODES: Array[String] = ["auto", "1280x720", "1600x900", "1920x1080"]
 var sound_level: int = 80
+var brightness: int = 5          # 1…10, см. brightness_gamma()
 var mouse_sensitivity: float = 1.0
 var resolution_mode: String = "auto"
 
@@ -359,9 +362,6 @@ func _setup_gamepad_input_map() -> void:
 	# Задний левый курок LT — Выбросить / положить предмет (как ПКМ)
 	_add_joy_motion_action("drop_item", JOY_AXIS_TRIGGER_LEFT, 1.0)
 
-	# Кнопка X — Инвентарь / Рюкзак (Joy 2)
-	_add_joy_button_action("toggle_backpack", JOY_BUTTON_X)
-
 	# D-Pad Up / L3 — Фонарик [F]
 	_add_joy_button_action("toggle_flashlight", JOY_BUTTON_DPAD_UP)
 	_add_joy_button_action("toggle_flashlight", JOY_BUTTON_LEFT_STICK)
@@ -386,6 +386,42 @@ func _unhandled_input(event: InputEvent) -> void:
 			toggle_graphics_quality()
 		elif event.keycode == KEY_F4:
 			set_vhs_enabled(not vhs_enabled)
+
+
+# Подсказки в коде записаны по-разному: «[ЛКМ / RT]», «[E / Y]», «[E]». Игрок всегда видит
+# одно и то же: клавиши, если играет на клавиатуре, или кнопки, если в руках геймпад.
+const KEY_NAMES := [
+	["[E]", "[ЛКМ / E]", "[RT]"],
+	["[ЛКМ / E]", "[ЛКМ / E]", "[RT]"],
+	["[ЛКМ / RT]", "[ЛКМ / E]", "[RT]"],
+	["[ЛКМ / RT / WASD]", "[ЛКМ / WASD]", "[RT / стик]"],
+	["[C / E / WASD]", "[ЛКМ / WASD]", "[RT / стик]"],
+	["[ЛКМ / RT / Esc]", "[ЛКМ / Esc]", "[RT / B]"],
+	["[E / Esc]", "[E / Esc]", "[B]"],
+	["[E / Y]", "[E]", "[Y]"],
+	["[ЛКМ]", "[ЛКМ]", "[RT]"],
+	["[ПКМ / LT]", "[ПКМ]", "[LT]"],
+	["[ПКМ]", "[ПКМ]", "[LT]"],
+	["[ПКМ / Q]", "[ПКМ / Q]", "[LT / Y]"],
+	["[Q / Y, зажать]", "[Q, зажать]", "[Y, зажать]"],
+	["[Q]", "[Q]", "[Y]"],
+	["[C]", "[C]", "[B]"],
+	["[Shift]", "[Shift]", "[LB]"],
+	["[F]", "[F]", "[D-Pad ▲]"],
+	["[G]", "[G]", "[D-Pad ▼]"],
+	["[H]", "[H]", "[RB]"],
+	["[P]", "[P]", "[R3]"],
+	["[Пробел]", "[Пробел]", "[A]"],
+	["[Esc]", "[Esc]", "[B]"],
+]
+
+func key_names(text: String) -> String:
+	if not text.contains("["):
+		return text
+	for row in KEY_NAMES:
+		if text.contains(row[0]):
+			text = text.replace(row[0], row[2] if is_gamepad else row[1])
+	return text
 
 
 # ──────────────────────────────────────────────
@@ -424,6 +460,14 @@ func set_dynamic_resolution(enabled: bool) -> void:
 	if not enabled:
 		_apply_viewport_quality()
 
+func set_brightness(level: int) -> void:
+	brightness = clampi(level, 1, 10)
+
+# Гамма всего кадра: поднимает тени и почти не трогает светлое. Игра ночная,
+# поэтому и среднее значение чуть светлее исходной картинки
+func brightness_gamma() -> float:
+	return 0.80 + brightness * 0.08
+
 func set_vhs_enabled(enabled: bool) -> void:
 	vhs_enabled = enabled
 	save_settings()
@@ -440,6 +484,7 @@ func load_settings() -> void:
 		is_legacy_graphics = bool(cfg.get_value("video", "legacy_models", is_legacy_graphics))
 		resolution_mode = str(cfg.get_value("video", "resolution", resolution_mode))
 		sound_level = int(cfg.get_value("audio", "level", sound_level))
+		brightness = clampi(int(cfg.get_value("video", "brightness", brightness)), 1, 10)
 		mouse_sensitivity = float(cfg.get_value("input", "sensitivity", mouse_sensitivity))
 	else:
 		match RenderingServer.get_video_adapter_type():
@@ -455,6 +500,7 @@ func load_settings() -> void:
 func save_settings() -> void:
 	var cfg = ConfigFile.new()
 	cfg.set_value("video", "vhs", vhs_enabled)
+	cfg.set_value("video", "brightness", brightness)
 	cfg.set_value("video", "quality", graphics_quality)
 	cfg.set_value("video", "dynamic_resolution", dynamic_resolution)
 	cfg.set_value("video", "legacy_models", is_legacy_graphics)
@@ -677,13 +723,13 @@ func pick_up_battery() -> void:
 	emit_signal("battery_changed", battery_cells)
 	emit_signal("inventory_changed")
 	if ui_ref and ui_ref.has_method("show_hint"):
-		ui_ref.call("show_hint", "Батарея (%d/%d) убрана в рюкзак [Tab / X]" % [battery_cells, MAX_BATTERY_CELLS], 3.5)
+		ui_ref.call("show_hint", "Взято: батарея (%d/%d)" % [battery_cells, MAX_BATTERY_CELLS], 3.5)
 
 func pick_up_road_flare() -> void:
 	road_flares_count += 1
 	emit_signal("inventory_changed")
 	if ui_ref and ui_ref.has_method("show_hint"):
-		ui_ref.call("show_hint", "Сигнальная ракета убрана в рюкзак [Tab / X]. Нажми [H], чтобы осветить путь.", 4.0)
+		ui_ref.call("show_hint", "Взято: сигнальная ракета. Зажечь — [H]", 4.0)
 
 func add_road_flare(count: int = 1) -> void:
 	road_flares_count += count
@@ -714,8 +760,8 @@ func pick_up_fuse(color: String) -> void:
 			has_fuse_green = true
 	emit_signal("inventory_changed")
 	if ui_ref and ui_ref.has_method("show_hint"):
-		var col_name = "КРАСНЫЙ" if color.to_lower() in ["red", "красный"] else ("СИНИЙ" if color.to_lower() in ["blue", "синий"] else "ЗЕЛЁНЫЙ")
-		ui_ref.call("show_hint", "%s предохранитель убран в рюкзак [Tab / X]" % col_name, 3.5)
+		var col_name = "красный" if color.to_lower() in ["red", "красный"] else ("синий" if color.to_lower() in ["blue", "синий"] else "зелёный")
+		ui_ref.call("show_hint", "Взято: %s предохранитель" % col_name, 3.5)
 
 # ──────────────────────────────────────────────
 #  Управление рюкзаком (Backpack Inventory - 6 слотов)
@@ -730,7 +776,7 @@ func get_backpack_items() -> Array[Dictionary]:
 			"name": "Фонарик",
 			"icon": "—",
 			"count": 1,
-			"desc": "Металлический фонарик. Выбери его, чтобы достать в левую руку или убрать в рюкзак. [F] — включить / выключить."
+			"desc": "Металлический фонарик. [F] — включить / выключить."
 		})
 
 	# 1. Бутылки в слотах не показываются: они есть с самого начала и занимали место.
@@ -842,26 +888,10 @@ func get_backpack_items() -> Array[Dictionary]:
 				"name": "Пусто",
 				"icon": "—",
 				"count": 0,
-				"desc": "Свободный карман рюкзака. Здесь можно хранить найденные предметы и припасы."
+				"desc": ""
 			})
 
 	return result
-
-func toggle_backpack() -> void:
-	if is_reading_note or game_ended:
-		return
-	is_backpack_open = not is_backpack_open
-	if is_backpack_open:
-		Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
-	else:
-		Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
-	emit_signal("backpack_toggled", is_backpack_open)
-
-func open_backpack() -> void:
-	if not is_backpack_open and not is_reading_note and not game_ended:
-		is_backpack_open = true
-		Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
-		emit_signal("backpack_toggled", true)
 
 func close_backpack() -> void:
 	if is_backpack_open:
@@ -1264,26 +1294,53 @@ func get_timer_elapsed() -> float:
 	return timer_elapsed
 
 
-# Смена сцены без ощущения зависания: чёрный экран появляется сразу, и только потом
+# Смена сцены без ощущения зависания: титр главы появляется сразу, и только потом
 # строится карта. Иначе на время постройки застывает последний кадр старой сцены.
 func change_scene_fast(path: String) -> void:
 	var tree := get_tree()
 	var layer := CanvasLayer.new()
-	layer.layer = 127
+	layer.layer = 126      # под помехами кассеты
 	var shade := ColorRect.new()
 	shade.color = Color.BLACK
 	shade.set_anchors_preset(Control.PRESET_FULL_RECT)
 	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layer.add_child(shade)
-	var text := Label.new()
-	text.text = "Загрузка…"
-	text.set_anchors_preset(Control.PRESET_FULL_RECT)
-	text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	text.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	layer.add_child(text)
+	var card := {}
+	if path == MAIN_SCENE:
+		card = load("res://scripts/SaveGame.gd").loading_card(active_map_path, wake_in_basement)
+	var box := VBoxContainer.new()
+	box.set_anchors_preset(Control.PRESET_CENTER)
+	box.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	box.grow_vertical = Control.GROW_DIRECTION_BOTH
+	box.add_theme_constant_override("separation", 10)
+	layer.add_child(box)
+	if not card.is_empty():
+		_loading_label(box, card["title"], 17, Color(0.62, 0.60, 0.54), 6)
+		_loading_label(box, card["name"], 40, Color(0.90, 0.91, 0.88), 8)
+	var foot := VBoxContainer.new()
+	foot.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	foot.offset_top = -120.0
+	foot.offset_bottom = -44.0
+	foot.alignment = BoxContainer.ALIGNMENT_END
+	foot.add_theme_constant_override("separation", 14)
+	layer.add_child(foot)
+	if str(card.get("tip", "")) != "":
+		_loading_label(foot, card["tip"], 17, Color(0.72, 0.73, 0.70), 0)
+	_loading_label(foot, "ЗАГРУЗКА", 13, Color(0.46, 0.47, 0.45), 4)
 	add_child(layer)
 	await RenderingServer.frame_post_draw
 	tree.change_scene_to_file(path)
 	await tree.scene_changed
 	await tree.process_frame
 	layer.queue_free()
+
+
+func _loading_label(parent: Control, text: String, px: int, color: Color, spacing: int) -> void:
+	var l := Label.new()
+	l.text = text
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.add_theme_font_size_override("font_size", px)
+	l.add_theme_color_override("font_color", color)
+	if spacing > 0:
+		l.add_theme_font_override("font", VHSOverlay.tracked_font(spacing))
+	parent.add_child(l)

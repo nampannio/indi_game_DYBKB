@@ -135,7 +135,7 @@ func _take_flashlight() -> void:
 	_play("res://assets/audio/bag_item_select.wav", -6.0, 1.0)
 	GameManager.give_flashlight(false)
 	if GameManager.ui_ref and GameManager.ui_ref.has_method("show_hint"):
-		GameManager.ui_ref.call("show_hint", "Фонарик убран в рюкзак. Достать — [1] или [F]", 4.0)
+		GameManager.ui_ref.call("show_hint", "Взято: фонарик. Включить — [F]", 4.0)
 
 
 func _play(path: String, db: float, pitch: float) -> void:

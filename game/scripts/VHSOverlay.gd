@@ -4,6 +4,7 @@ extends CanvasLayer
 
 var effect_rect:  ColorRect
 var effect_mat:   ShaderMaterial
+var plain_mat:    ShaderMaterial   # только яркость, когда кассета выключена
 var burst:        float = 0.0
 var fear:         float = 0.0
 var next_glitch:  float = 9.0
@@ -20,6 +21,8 @@ func _ready() -> void:
 
 	effect_mat = ShaderMaterial.new()
 	effect_mat.shader = load("res://shaders/vhs.gdshader")
+	plain_mat = ShaderMaterial.new()
+	plain_mat.shader = load("res://shaders/brightness.gdshader")
 
 	effect_rect = ColorRect.new()
 	effect_rect.name = "VHSEffect"
@@ -32,8 +35,13 @@ func _process(delta: float) -> void:
 	# В редакторе карт и на полигоне помехи только мешают
 	var cur_scene = get_tree().current_scene
 	var dev_scene = cur_scene != null and cur_scene.name in ["DebugEditor", "Polygon"]
-	visible = GameManager.vhs_enabled and not dev_scene
+	var gamma: float = GameManager.brightness_gamma()
+	visible = not dev_scene and (GameManager.vhs_enabled or absf(gamma - 1.0) > 0.01)
 	if not visible:
+		return
+	effect_rect.material = effect_mat if GameManager.vhs_enabled else plain_mat
+	(effect_rect.material as ShaderMaterial).set_shader_parameter("gamma", gamma)
+	if not GameManager.vhs_enabled:
 		return
 
 	next_glitch -= delta

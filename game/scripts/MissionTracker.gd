@@ -9,6 +9,7 @@ var _index := -1
 var _box: VBoxContainer
 var _text: Label
 var _swapping := false
+var _swap: Tween
 
 
 func setup(steps: Array) -> void:
@@ -19,8 +20,19 @@ func current_text() -> String:
 	return _text.text if is_instance_valid(_text) else ""
 
 
+# Вернуться к задаче с этим текстом: игрока поймали, и он снова прячется
+func back_to(text: String) -> void:
+	for i in _steps.size():
+		if str(_steps[i]["text"]) == text:
+			_index = i - 1
+			_advance()
+			return
+
+
 func finish() -> void:
 	_index = _steps.size()
+	if _swap:
+		_swap.kill()
 	var tw := create_tween()
 	tw.tween_property(_box, "modulate:a", 0.0, 0.5)
 
@@ -81,8 +93,10 @@ func _advance() -> void:
 		finish()
 		return
 	_swapping = true
-	var tw := create_tween()
-	tw.tween_property(_box, "modulate:a", 0.0, 0.2)
-	tw.tween_callback(func(): _text.text = str(_steps[_index]["text"]))
-	tw.tween_property(_box, "modulate:a", 1.0, 0.45)
-	tw.tween_callback(func(): _swapping = false)
+	if _swap:
+		_swap.kill()
+	_swap = create_tween()
+	_swap.tween_property(_box, "modulate:a", 0.0, 0.2)
+	_swap.tween_callback(func(): _text.text = str(_steps[_index]["text"]))
+	_swap.tween_property(_box, "modulate:a", 1.0, 0.45)
+	_swap.tween_callback(func(): _swapping = false)

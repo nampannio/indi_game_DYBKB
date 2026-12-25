@@ -42,5 +42,7 @@ static func drive_away(tree: SceneTree) -> void:
 	if gm:
 		gm.set("intro_cutscene_played", false)
 		gm.set("intro_epilogue", false)
-	Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
-	tree.change_scene_to_file(INTRO)
+	if gm:
+		gm.call("change_scene_fast", INTRO)   # дорога строится секунд восемь: без шторки игра будто зависала
+	else:
+		tree.change_scene_to_file(INTRO)

@@ -24,8 +24,7 @@ var _rain_started := false
 var _vibrate: AudioStreamPlayer
 var _layer: CanvasLayer
 var _panel: PanelContainer
-var _sub: Label
-var _sub_tween: Tween
+var _sub: Control
 
 
 func _ready() -> void:
@@ -143,18 +142,10 @@ func _build_ui() -> void:
 	_panel.add_child(box)
 	box.add_child(_label("Входящий вызов", 15, Color(0.6, 0.65, 0.72)))
 	box.add_child(_label("Неизвестный номер", 24, Color(0.95, 0.95, 0.96)))
-	box.add_child(_label("[ЛКМ / E]  Ответить", 18, Color(0.55, 0.9, 0.6)))
-	box.add_child(_label("[ПКМ / Q]  Сбросить", 18, Color(0.95, 0.5, 0.48)))
+	box.add_child(_label(GameManager.key_names("[ЛКМ / E]  Ответить"), 18, Color(0.55, 0.9, 0.6)))
+	box.add_child(_label(GameManager.key_names("[ПКМ / Q]  Сбросить"), 18, Color(0.95, 0.5, 0.48)))
 	# Реплика Итана
-	_sub = _label("", 22, Color(0.95, 0.95, 0.92))
-	_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_sub.anchor_left = 0.0
-	_sub.anchor_right = 1.0
-	_sub.anchor_top = 1.0
-	_sub.anchor_bottom = 1.0
-	_sub.offset_top = -120
-	_sub.offset_bottom = -80
-	_sub.modulate.a = 0.0
+	_sub = preload("res://scripts/Subtitles.gd").new()
 	_layer.add_child(_sub)
 
 
@@ -169,10 +160,4 @@ func _label(text: String, size: int, col: Color) -> Label:
 
 
 func _say(who: String, text: String, hold: float) -> void:
-	_sub.text = "%s: %s" % [who, text]
-	if _sub_tween:
-		_sub_tween.kill()
-	_sub_tween = create_tween()
-	_sub_tween.tween_property(_sub, "modulate:a", 1.0, 0.2)
-	_sub_tween.tween_interval(hold)
-	_sub_tween.tween_property(_sub, "modulate:a", 0.0, 0.4)
+	_sub.call("say", who, text, hold)

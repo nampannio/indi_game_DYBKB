@@ -15,20 +15,16 @@ static func build(chapter: Node3D) -> void:
 	chapter.add_child(load("res://scripts/HouseProps.gd").new())
 	chapter.add_child(load("res://scripts/HouseDressing.gd").new())
 	chapter.add_child(load("res://scripts/HighwayDressing.gd").new())
-	_names_and_blood(chapter)
+	_blood_message(chapter)
 	_claw_marks(chapter, Vector3(-58.84, GY + 2.3, -226.6), 90.0)
 	_claw_marks(chapter, Vector3(-53.16, GY + 2.4, -223.4), -90.0)
 	_claw_marks(chapter, Vector3(-58.84, FY + 2.2, -229.8), 90.0)
 	_cellar_door(chapter)
 
 
-# Угол комнаты Сэма у окна: шкаф у западной стены, на южной стене за шкафом у пола
-# детские имена, а слева от шкафа — надпись кровью
-static func _names_and_blood(chapter: Node3D) -> void:
-	var wall_z := -230.835   # чуть перед южной стеной со стороны комнаты Сэма
-	var pencil := Color(0.24, 0.22, 0.2)
-	_label(chapter, "СЭМ", Vector3(-70.62, FY + 0.3, wall_z), 0.0, 5.0, pencil, 40, 0.0022, false)
-	_label(chapter, "ИТАН", Vector3(-70.38, FY + 0.19, wall_z), 0.0, -4.0, pencil, 40, 0.0022, false)
+# Предупреждение кровью над детскими именами (сами имена пишет HighwayChapter).
+# До находки имён его не видно: показывает _on_names
+static func _blood_message(chapter: Node3D) -> void:
 	# Надпись нарисована пальцем: неровные мазки, засохшие края, потёки вниз
 	var blood := StandardMaterial3D.new()
 	blood.albedo_texture = load("res://assets/textures/house/blood_message.png")
@@ -42,30 +38,10 @@ static func _names_and_blood(chapter: Node3D) -> void:
 	quad.material = blood
 	sheet.mesh = quad
 	sheet.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	sheet.name = "BloodMessage"
 	chapter.add_child(sheet)
-	sheet.global_position = Vector3(-69.4, FY + 0.9, wall_z + 0.002)
+	sheet.global_position = Vector3(-69.72, FY + 0.98, -230.833)   # чуть перед южной стеной
 	sheet.rotation_degrees = Vector3(0.0, 0.0, -2.0)
-
-
-static func _label(chapter: Node3D, text: String, at: Vector3, yaw: float, roll: float, col: Color, size: int, px: float, outline: bool) -> void:
-	var l := Label3D.new()
-	l.text = text
-	l.font_size = size
-	l.pixel_size = px
-	l.modulate = col
-	l.shaded = true
-	l.double_sided = false
-	l.alpha_cut = Label3D.ALPHA_CUT_DISCARD
-	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	l.line_spacing = -6.0
-	if outline:
-		l.outline_size = 4
-		l.outline_modulate = Color(col.r * 0.6, 0.0, 0.0, 0.85)
-	else:
-		l.outline_size = 0
-	chapter.add_child(l)
-	l.global_position = at
-	l.rotation_degrees = Vector3(0.0, yaw, roll)
 
 
 # Следы когтей: глубокие рваные борозды, щепки по краям и засохшая кровь

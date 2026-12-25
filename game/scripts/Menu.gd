@@ -67,18 +67,11 @@ const COLOR_ACCENT := Color(1.0, 0.07, 0.05)
 var selected_index:           int = 0
 var ui_root:                  Control
 var main_screen:              Control
-var settings_screen:          Control
+var settings_screen:          Control      # SettingsScreen.gd, тот же, что на паузе
 var item_labels:              Array[Label] = []
 var item_bars:                Array[ColorRect] = []
 
-# Настройки
 var is_modal_open:            bool = false
-var settings_index:           int = 0
-var setting_labels:           Array[Label] = []
-var setting_values:           Array[Label] = []
-var setting_bars:             Array[ColorRect] = []
-var sound_segments:           Array[ColorRect] = []
-var setting_desc:             Label = null
 
 var elapsed_time:             float = 0.0
 
@@ -86,20 +79,6 @@ const SaveGame = preload("res://scripts/SaveGame.gd")
 
 # Есть сохранение — первой строкой «Продолжить» с названием главы
 var menu_options: Array = []
-
-const SETTINGS_ROWS = [
-	{"id": "sound",  "title": "ЗВУК",             "desc": "Общая громкость игры."},
-	{"id": "sens",   "title": "ЧУВСТВИТЕЛЬНОСТЬ", "desc": "Как быстро поворачивается камера от движения мыши."},
-	{"id": "gfx",    "title": "ГРАФИКА",          "desc": "Если игра тормозит, поставь значение ниже."},
-	{"id": "vhs",    "title": "VHS",              "desc": "Эффект старой кассеты: помехи, шум и строки на экране."},
-	{"id": "dyn",    "title": "АВТО-КАЧЕСТВО",    "desc": "При просадке FPS картинка рисуется мельче, а интерфейс остаётся чётким."},
-	{"id": "res",    "title": "РАЗРЕШЕНИЕ",       "desc": "АВТО — на весь экран. Остальные значения открывают игру в окне."},
-	{"id": "models", "title": "МОДЕЛИ",           "desc": "РЕАЛИЗМ — текущие модели. РЕТРО — простые, как в ранней версии."},
-]
-
-const SOUND_BAR_X := 34.0
-const SOUND_SEGMENT_W := 15.0
-const SOUND_SEGMENT_GAP := 2.0
 
 func _ready() -> void:
 	Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
@@ -629,7 +608,6 @@ func _build_ui() -> void:
 
 	_build_main_screen()
 	_build_settings_screen()
-	settings_screen.visible = false
 
 func _build_main_screen() -> void:
 	var chapter: String = SaveGame.saved()
@@ -658,72 +636,11 @@ func _build_main_screen() -> void:
 		)
 
 func _build_settings_screen() -> void:
-	settings_screen = _make_screen()
-
-	var title = _make_label("НАСТРОЙКИ", 24, COLOR_BRIGHT, 5)
-	title.position = Vector2(97.0, 178.0)
-	settings_screen.add_child(title)
-
-	setting_labels.clear()
-	setting_values.clear()
-	setting_bars.clear()
-	sound_segments.clear()
-
-	for idx in range(SETTINGS_ROWS.size()):
-		var parts = _make_row(settings_screen, 273.0 + idx * 37.4, 640.0, 32.0)
-		var row: Control = parts["row"]
-
-		var lbl = _make_label(SETTINGS_ROWS[idx]["title"], 17, COLOR_DIM, 2)
-		lbl.position = Vector2(20.0, 4.0)
-		row.add_child(lbl)
-
-		var val = _make_label("", 17, COLOR_VALUE, 2)
-		val.position = Vector2(248.0, 4.0)
-		row.add_child(val)
-
-		setting_labels.append(lbl)
-		setting_values.append(val)
-		setting_bars.append(parts["bar"])
-
-		if SETTINGS_ROWS[idx]["id"] == "sound":
-			for s in range(10):
-				var seg = ColorRect.new()
-				seg.position = Vector2(248.0 + SOUND_BAR_X + s * (SOUND_SEGMENT_W + SOUND_SEGMENT_GAP), 15.0)
-				seg.size = Vector2(SOUND_SEGMENT_W, 2.0)
-				seg.mouse_filter = Control.MOUSE_FILTER_IGNORE
-				row.add_child(seg)
-				sound_segments.append(seg)
-
-		row.mouse_entered.connect(func(): _select_setting(idx, true))
-		row.gui_input.connect(func(ev: InputEvent): _on_setting_mouse(idx, ev))
-
-	setting_desc = _make_label("", 14, COLOR_DIM, 1)
-	setting_desc.position = Vector2(102.0, 508.0)
-	settings_screen.add_child(setting_desc)
-
-	var back_parts = _make_row(settings_screen, 568.0, 160.0, 30.0)
-	var back_row: Control = back_parts["row"]
-	var back_lbl = _make_label("ESC  НАЗАД", 17, COLOR_DIM, 2)
-	back_lbl.position = Vector2(20.0, 3.0)
-	back_row.add_child(back_lbl)
-	back_row.mouse_entered.connect(func():
-		back_lbl.add_theme_color_override("font_color", COLOR_BRIGHT)
-		back_parts["bar"].visible = true
-	)
-	back_row.mouse_exited.connect(func():
-		back_lbl.add_theme_color_override("font_color", COLOR_DIM)
-		back_parts["bar"].visible = false
-	)
-	back_row.gui_input.connect(func(ev: InputEvent):
-		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
-			_close_modals()
-	)
-
-	var keys_hint = _make_label("← →  ИЗМЕНИТЬ", 14, COLOR_FAINT, 2)
-	keys_hint.position = Vector2(270.0, 558.0)
-	settings_screen.add_child(keys_hint)
-
-	_refresh_settings()
+	settings_screen = preload("res://scripts/SettingsScreen.gd").new()
+	settings_screen.hovered.connect(_play_hover)
+	settings_screen.changed.connect(_on_setting_changed)
+	settings_screen.closed.connect(_on_settings_closed)
+	ui_root.add_child(settings_screen)
 
 # ──────────────────────────────────────────────────────────────────────────────
 #  7. Навигация и ввод
@@ -795,7 +712,6 @@ func _input(event: InputEvent) -> void:
 		return
 
 	if is_modal_open:
-		_input_settings(event)
 		return
 
 	if event.is_action_pressed("ui_up") or _is_key(event, KEY_W):
@@ -807,132 +723,30 @@ func _input(event: InputEvent) -> void:
 	elif event.is_action_pressed("ui_accept") or _is_key(event, KEY_ENTER):
 		_execute_action(selected_index)
 
-func _input_settings(event: InputEvent) -> void:
-	if event.is_action_pressed("ui_cancel"):
-		_close_modals()
-	elif event.is_action_pressed("ui_up") or _is_key(event, KEY_W):
-		_select_setting(posmod(settings_index - 1, SETTINGS_ROWS.size()), true)
-	elif event.is_action_pressed("ui_down") or _is_key(event, KEY_S):
-		_select_setting(posmod(settings_index + 1, SETTINGS_ROWS.size()), true)
-	elif event.is_action_pressed("ui_left") or _is_key(event, KEY_A):
-		_change_setting(settings_index, -1)
-	elif event.is_action_pressed("ui_right") or _is_key(event, KEY_D):
-		_change_setting(settings_index, 1)
-	elif event.is_action_pressed("ui_accept") or _is_key(event, KEY_ENTER):
-		_change_setting(settings_index, 1)
-
 # ──────────────────────────────────────────────────────────────────────────────
 #  8. Настройки
 # ──────────────────────────────────────────────────────────────────────────────
 func _open_settings() -> void:
 	is_modal_open = true
 	main_screen.visible = false
-	settings_screen.visible = true
-	_select_setting(0, false)
+	settings_screen.call("open")
 	_pan_camera(0.12)
 
-func _close_modals() -> void:
+func _on_settings_closed() -> void:
 	is_modal_open = false
-	settings_screen.visible = false
 	main_screen.visible = true
 	_play_hover()
 	_pan_camera(0.0)
 
+func _on_setting_changed(id: String) -> void:
+	if sfx_select and sfx_select.stream:
+		sfx_select.play()
+	if id == "gfx":
+		_apply_menu_graphics(GameManager.graphics_quality)
+
 func _pan_camera(target: float) -> void:
 	var tw = create_tween()
 	tw.tween_property(self, "cam_pan", target, 0.7).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-
-func _select_setting(idx: int, play_sound: bool) -> void:
-	if idx == settings_index and play_sound:
-		return
-	settings_index = idx
-	if play_sound:
-		_play_hover()
-	_refresh_settings()
-
-func _on_setting_mouse(idx: int, ev: InputEvent) -> void:
-	if not (ev is InputEventMouseButton and ev.pressed):
-		return
-	if ev.button_index == MOUSE_BUTTON_RIGHT or ev.button_index == MOUSE_BUTTON_WHEEL_DOWN:
-		_change_setting(idx, -1)
-	elif ev.button_index == MOUSE_BUTTON_WHEEL_UP:
-		_change_setting(idx, 1)
-	elif ev.button_index == MOUSE_BUTTON_LEFT:
-		var bar_left = 248.0 + SOUND_BAR_X
-		if SETTINGS_ROWS[idx]["id"] == "sound" and ev.position.x >= bar_left:
-			var ratio = (ev.position.x - bar_left) / (10.0 * (SOUND_SEGMENT_W + SOUND_SEGMENT_GAP))
-			GameManager.set_sound_level(clampi(int(ceil(ratio * 10.0)) * 10, 0, 100))
-			_commit_setting()
-		else:
-			_change_setting(idx, 1)
-
-func _change_setting(idx: int, dir: int) -> void:
-	match SETTINGS_ROWS[idx]["id"]:
-		"sound":
-			GameManager.set_sound_level(clampi(GameManager.sound_level + dir * 10, 0, 100))
-		"sens":
-			GameManager.mouse_sensitivity = clampf(snappedf(GameManager.mouse_sensitivity + dir * 0.1, 0.1), 0.3, 2.5)
-		"gfx":
-			var nq = GameManager.cycle_graphics_quality()
-			if dir < 0:
-				nq = GameManager.cycle_graphics_quality()
-			_apply_menu_graphics(nq)
-		"vhs":
-			GameManager.vhs_enabled = not GameManager.vhs_enabled
-			VHSOverlay.glitch(0.6)
-		"dyn":
-			GameManager.set_dynamic_resolution(not GameManager.dynamic_resolution)
-		"res":
-			var modes: Array = GameManager.RESOLUTION_MODES
-			var cur = modes.find(GameManager.resolution_mode)
-			GameManager.set_resolution_mode(modes[posmod(cur + dir, modes.size())])
-		"models":
-			GameManager.toggle_legacy_graphics()
-	_commit_setting()
-
-func _commit_setting() -> void:
-	if sfx_select and sfx_select.stream:
-		sfx_select.play()
-	GameManager.save_settings()
-	_refresh_settings()
-
-func _setting_text(id: String) -> String:
-	match id:
-		"sound":
-			return str(GameManager.sound_level)
-		"sens":
-			return "%.1f" % GameManager.mouse_sensitivity
-		"gfx":
-			var q = "ВЫСОКАЯ"
-			if GameManager.graphics_quality == "ultra": q = "УЛЬТРА"
-			elif GameManager.graphics_quality == "medium": q = "СРЕДНЯЯ"
-			elif GameManager.graphics_quality == "low": q = "НИЗКАЯ"
-			return "<  %s  >" % q
-		"vhs":
-			return "ВКЛ" if GameManager.vhs_enabled else "ВЫКЛ"
-		"dyn":
-			return "ВКЛ" if GameManager.dynamic_resolution else "ВЫКЛ"
-		"res":
-			var r = "АВТО" if GameManager.resolution_mode == "auto" else GameManager.resolution_mode
-			return "<  %s  >" % r
-		"models":
-			return "<  %s  >" % ("РЕТРО" if GameManager.is_legacy_graphics else "РЕАЛИЗМ")
-	return ""
-
-func _refresh_settings() -> void:
-	for i in range(SETTINGS_ROWS.size()):
-		var is_sel = (i == settings_index)
-		setting_bars[i].visible = is_sel
-		setting_labels[i].add_theme_color_override("font_color", COLOR_BRIGHT if is_sel else COLOR_DIM)
-		setting_values[i].add_theme_color_override("font_color", COLOR_BRIGHT if is_sel else COLOR_VALUE)
-		setting_values[i].text = _setting_text(SETTINGS_ROWS[i]["id"])
-
-	var filled = GameManager.sound_level / 10
-	for s in range(sound_segments.size()):
-		sound_segments[s].color = COLOR_BRIGHT if s < filled else Color(1, 1, 1, 0.16)
-
-	if setting_desc:
-		setting_desc.text = SETTINGS_ROWS[settings_index]["desc"]
 
 # ──────────────────────────────────────────────────────────────────────────────
 #  9. Главный цикл

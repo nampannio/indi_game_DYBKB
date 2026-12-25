@@ -339,9 +339,9 @@ func walk(to: Vector3, label: String, reach := 0.45, stop := Callable(), run := 
 		if attempt > 0:
 			note("  упёрся в %s по пути к «%s»" % [_v(pl().global_position), label])
 			# шаг назад и снова
-			Input.action_press("move_backward")
+			Input.action_press("move_back")
 			await wait(0.35)
-			Input.action_release("move_backward")
+			Input.action_release("move_back")
 	problem("не дошёл: %s (стою %s)" % [label, _v(pl().global_position) if pl() else "?"])
 	return false
 
@@ -514,7 +514,9 @@ func _start() -> void:
 	GameManager.reset_state()
 	var order := ["new", "flat", "street", "ch1", "ch2", "ch3", "ch4", "finale"]
 	var first := order.find(from)
-	if first > 0:
+	if from == "ch3":
+		pass   # главу 3 открывает play_ch3 через сохранение
+	elif first > 0:
 		GameManager.active_map_path = "res://scenes/" + ["", "Квартира", "Улица", "Шоссе", "Шоссе", "Шоссе", "Лесная_тропа", "Заправка"][first] + ".json"
 		GameManager.wake_in_basement = from in ["ch2", "ch3"]
 		get_tree().change_scene_to_file(MAIN)
@@ -604,7 +606,7 @@ func play_ch1() -> void:
 	await act(ch1_spot(ch, "кровать"), func(): return d.has("father"), "кровать отца")
 	for w in ["фотографию", "дневник", "календарь", "диктофон"]:
 		var s = ch1_spot(ch, w).call()
-		await act(func(): return s, func(): return not is_instance_valid(s) or s.is_queued_for_deletion() or ch._line.text != "", w)
+		await act(func(): return s, func(): return not is_instance_valid(s) or s.is_queued_for_deletion() or ch._sub.text != "", w)
 		await wait(4.0)
 	await walk(Vector3(-64.8, 3.5, -228.5), "комната Сэма", 0.5)
 	await until(func(): return d.has("sam"), "вход в комнату Сэма", 8.0)

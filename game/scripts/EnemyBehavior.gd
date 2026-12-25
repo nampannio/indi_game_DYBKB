@@ -8,6 +8,7 @@ const WorldActions = preload("res://scripts/EnemyWorldActions.gd")
 const Brain = preload("res://scripts/EnemyBrain.gd")
 const GRAVITY := 18.0
 const SENSE_INTERVAL := 0.1
+const POINTS_BUDGET_MS := 3       # поиск точек обхода размазан по кадрам: разом игра замирала
 # Зрение
 const SIGHT_HALF_ANGLE := 75.0
 const FOCUS_HALF_ANGLE := 140.0
@@ -81,6 +82,8 @@ var silence_timer: float = 0.0
 var hiding_spot_cooldowns: Dictionary = {}
 var search_points: Array[Vector3] = []
 var waypoints: Array[Vector3] = []
+var _waypoints_fixed := false   # обход задала глава
+var _points_left := 320         # сколько случайных точек ещё попробовать
 var navigator: RefCounted
 var world_actions: RefCounted
 var brain: RefCounted
@@ -173,9 +176,10 @@ func _physics_process(delta: float) -> void:
 	_goal_age += delta
 	_scan_timer -= delta
 	if _scan_timer <= 0.0:
-		_scan_timer = 12.0
+		_scan_timer = 60.0      # мебель сама не появляется, а обход всей сцены заметен рывком
 		world_actions.scan()
-		_build_patrol_points()
+	if not _waypoints_fixed and _points_left > 0 and waypoints.size() < 24:
+		_build_patrol_points(POINTS_BUDGET_MS)
 	world_actions.tick(delta)
 	navigator.tick(delta)
 	brain.tick(delta)
@@ -619,15 +623,18 @@ func _pick_patrol_goal() -> Vector3:
 		_recent_goals.pop_front()
 	return best
 
-func _build_patrol_points() -> void:
-	if waypoints.size() >= 14:
+func set_fixed_waypoints(points: Array[Vector3]) -> void:
+	waypoints = points.duplicate()
+	_waypoints_fixed = true
+
+func _build_patrol_points(budget_ms: int = 40) -> void:
+	if _waypoints_fixed:
 		return
-	waypoints.clear()
 	var map := get_world_3d().navigation_map
 	if map.is_valid() and NavigationServer3D.map_get_iteration_id(map) > 0:
-		for i in range(320):
-			if waypoints.size() >= 24:
-				break
+		var until := Time.get_ticks_msec() + budget_ms
+		while _points_left > 0 and waypoints.size() < 24 and Time.get_ticks_msec() < until:
+			_points_left -= 1
 			var p := NavigationServer3D.map_get_random_point(map, 1, true)
 			if not navigator.reachable_point(p, 0.5):
 				continue
@@ -638,7 +645,8 @@ func _build_patrol_points() -> void:
 					break
 			if not crowded:
 				waypoints.append(p)
-	if waypoints.size() < 6:
+	# Навмеша нет или он ещё не готов: точки вокруг себя
+	if waypoints.is_empty() and (_points_left <= 0 or not map.is_valid()):
 		for radius in [3.0, 6.0, 10.0]:
 			for i in range(8):
 				var a := TAU * float(i) / 8.0

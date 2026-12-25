@@ -55,6 +55,13 @@ func _start() -> void:
 	var pivot = hands.find_child("FlashlightPivot", true, false) if hands else null
 	check(pivot != null and not pivot.visible, "Фонарика в руке нет")
 	await wait_until(func(): return player.get("is_in_cutscene") != true, 30.0)
+	var bad: Array = []
+	cr.enemy.navigator.refresh_exclusions()   # сам Итан стоит на одной из точек
+	for p in cr.ROOMS:
+		var f = cr.enemy.navigator.floor_at(p)
+		if f == null or not cr.enemy.navigator.body_clear(f, false):
+			bad.append(p)
+	check(bad.is_empty() and cr.enemy.waypoints.size() == cr.ROOMS.size(), "По точкам обхода можно ходить %s" % [bad])
 
 	# 1. Успел спрятаться: оно нюхает, зовёт, уходит
 	var wardrobe := _wardrobe(scene, cr.WARDROBE)
@@ -96,6 +103,8 @@ func _start() -> void:
 	player.call("exit_hiding")
 	await wait(0.3)
 
+	check(ch.spots.has("note0"), "Записка №1 лежит у шкафа")
+
 	# 2. Громкий звук: спускается почти сразу
 	ch._alert("test")
 	check(cr.phase == cr.Phase.IDLE and cr._next_visit <= 0.0, "Шум зовёт его вниз")
@@ -132,6 +141,23 @@ func _start() -> void:
 	await wait_until(func(): return cr.phase == cr.Phase.IDLE, 20.0)
 	check(cr.phase == cr.Phase.IDLE and not cr.enemy.visible, "Проверило и ушло")
 	check(cr.catches == 2, "В шкафу не тронуло")
+
+	# 6. Вылез из шкафа, пока оно зовёт: бросается сразу
+	player.call("exit_hiding")
+	cr._start_opening()
+	cr.opening_done = false
+	await wait(0.2)
+	player.call("enter_hiding", wardrobe)
+	await wait_until(func(): return cr.phase == cr.Phase.OPENING_CALL, 40.0)
+	GameManager.set_monster_stare(true, "wardrobe", false)
+	player.call("exit_hiding")
+	var n0: int = cr.catches
+	var react := await wait_until(func(): return int(cr.enemy.get("state")) == 3, 3.0)
+	check(react < 0.5, "Вышел из шкафа у него на глазах: погоня через %.1f с" % react)
+	await wait_until(func(): return cr.catches > n0, 15.0)
+	check(cr.catches == n0 + 1, "Догнало")
+	await wait(1.2)
+	check(not GameManager.is_monster_staring, "Красной строки «оно рядом» после ухода нет")
 
 	print("CREATURE FAILURES: %d" % failures)
 	get_tree().quit()

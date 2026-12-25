@@ -92,7 +92,7 @@ func interact(_opener: Node3D = null) -> void:
 		turn_off()
 		var gm = get_node_or_null("/root/GameManager")
 		if gm and gm.get("ui_ref"):
-			gm.ui_ref.call("show_hint", "Телевизор выключен. В комнате снова тихо.", 2.5)
+			gm.ui_ref.call("show_hint", "Телевизор выключен.", 2.5)
 	else:
 		turn_on()
 		var gm = get_node_or_null("/root/GameManager")
@@ -104,7 +104,7 @@ func turn_on() -> void:
 	_update_tv_state()
 	var gm = get_node_or_null("/root/GameManager")
 	if gm and gm.get("ui_ref"):
-		gm.ui_ref.call("show_hint", "ТЕЛЕВИЗОР ВКЛЮЧИЛСЯ САМ! Выключите его [E], пока монстр не прибежал!", 5.0)
+		gm.ui_ref.call("show_hint", "Телевизор включился сам. Выключи его, пока оно не услышало.", 5.0)
 
 func turn_off() -> void:
 	is_on = false

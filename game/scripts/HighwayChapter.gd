@@ -21,10 +21,8 @@ var _t := 0.0
 var _done: Dictionary = {}
 var _layer: CanvasLayer
 var _black: ColorRect
-var _speaker: Label
-var _line: Label
+var _sub: Control
 var _warn: Label
-var _sub_tween: Tween
 var _horn: AudioStreamPlayer3D
 var _steam_audio: AudioStreamPlayer3D
 var _steam: CPUParticles3D
@@ -69,7 +67,7 @@ var _sam_at := -100.0      # когда Итан начал говорить в 
 var _run_t := 0.0          # сколько бежит по дому во время побега
 var _call_spot: StorySpot
 var _names_spot: StorySpot
-var _names_warning: Label3D
+var _names_warning: Node3D
 var _peek_spot: StorySpot
 var _peeking := false
 var _creature_walk: Tween
@@ -109,14 +107,7 @@ func _ready() -> void:
 func _say(speaker: String, line: String, hold: float) -> void:
 	if speaker != "":
 		hold = maxf(hold, preload("res://scripts/GameVoice.gd").play(self, line) + 0.3)
-	_speaker.text = speaker
-	_line.text = line
-	if _sub_tween and _sub_tween.is_valid():
-		_sub_tween.kill()
-	_sub_tween = create_tween()
-	_sub_tween.tween_property(_speaker.get_parent(), "modulate:a", 1.0, 0.25)
-	_sub_tween.tween_interval(hold)
-	_sub_tween.tween_property(_speaker.get_parent(), "modulate:a", 0.0, 0.35)
+	_sub.call("say", speaker, line, hold)
 
 
 func _sound(path: String, db: float = 0.0, pitch: float = 1.0) -> AudioStreamPlayer:
@@ -171,30 +162,16 @@ func _build_screen() -> void:
 	_black.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_layer.add_child(_black)
 
-	var box := VBoxContainer.new()
-	box.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
-	box.custom_minimum_size = Vector2(1100.0, 0.0)
-	box.offset_left = -550.0
-	box.offset_right = 550.0
-	# Субтитры выше строки подсказки [ЛКМ / E], чтобы не налезали друг на друга
-	box.offset_top = -195.0
-	box.offset_bottom = -115.0
-	box.alignment = BoxContainer.ALIGNMENT_END
-	box.modulate.a = 0.0
-	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_layer.add_child(box)
-	_speaker = _label(19, Color(0.62, 0.66, 0.74))
-	box.add_child(_speaker)
-	_line = _label(29, Color(0.93, 0.92, 0.88))
-	box.add_child(_line)
+	_sub = preload("res://scripts/Subtitles.gd").new()
+	_layer.add_child(_sub)
 
-	_warn = _label(46, Color(0.86, 0.1, 0.08))
-	_warn.text = "НЕ ОБОРАЧИВАЙСЯ"
+	# Ниже центра: посередине надпись закрывала сам шкаф
+	_warn = _label(30, Color(0.86, 0.1, 0.08))
 	_warn.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	_warn.offset_left = -400.0
 	_warn.offset_right = 400.0
-	_warn.offset_top = -40.0
-	_warn.offset_bottom = 40.0
+	_warn.offset_top = 82.0
+	_warn.offset_bottom = 128.0
 	_warn.modulate.a = 0.0
 	_layer.add_child(_warn)
 
@@ -314,7 +291,8 @@ func _setup_missions() -> void:
 		{"text": "Осмотри комнату отца", "done": func(): return _done.has("father")},
 		{"text": "Зайди в комнату Сэма", "done": func(): return _done.has("sam")},
 		{"text": "Найди ваше с Сэмом место: угол у шкафа", "done": func(): return _done.has("names")},
-		{"text": "Спрячься в шкаф в комнате Сэма", "done": func(): return _done.has("hidden")},
+		{"text": "Прислушайся", "done": func(): return _done.has("threat")},
+		{"text": HIDE_TASK, "done": func(): return _done.has("hidden")},
 		{"text": "Не шевелись", "done": func(): return _done.has("creature_gone")},
 		{"text": "Тихо выйди из дома, не беги", "done": func(): return _done.has("tripped")},
 		{"text": "Спрячься за гаражом: обойди его справа", "done": func(): return _done.has("at_garage")},
@@ -1155,10 +1133,9 @@ func _process(delta: float) -> void:
 		if breath and not breath.call("is_breath_held"):
 			_breath_left -= get_process_delta_time()
 			if _breath_left <= 0.0:
-				_say("ИТАН", "Оно услышало дыхание…", 1.6)
-				_on_caught()
+				_on_caught("Оно услышало твоё дыхание. Зажми [Q] и не отпускай.")
 	if _hide_watch and not _caught and is_instance_valid(_player) and not _is_hidden():
-		_on_caught()
+		_on_caught("Оно увидело тебя.")
 	if _ending or not is_instance_valid(_player) or _player.get("is_in_cutscene") == true:
 		return
 	var pos := _player.global_position
@@ -1211,7 +1188,7 @@ func _update_story(pos: Vector3) -> void:
 		_say("ИТАН", SAM_LINE, 7.2)
 	# «Наше место» вспоминается у двери, когда Итан уже договорил про брата и повернулся к выходу
 	var sam_said := _done.has("sam") and _t - _sam_at > 7.4 and preload("res://scripts/GameVoice.gd").left() <= 0.0
-	if sam_said and inside and pos.y > 2.8 and pos.x > -61.4 and pos.z < -226.6 and pos.z > -229.4 and _once("memory"):
+	if sam_said and inside and pos.y > 2.8 and pos.x > -61.4 and pos.z < -226.6 and pos.z > -229.4 and not _done.has("names") and _once("memory"):
 		_say("ИТАН", "Постой… Наше место. Мы с Сэмом написали там имена — в углу, где никто не заметит.", 4.6)
 	# Побег: бегом по дому нельзя, существо слышит
 	if _done.has("creature_gone") and not _done.has("tripped") and not _caught and inside:
@@ -1242,7 +1219,12 @@ func _update_boundary_hints(pos: Vector3) -> void:
 		var a := Vector2(seg[0].x, seg[0].z)
 		var b := Vector2(seg[1].x, seg[1].z)
 		if Geometry2D.get_closest_point_to_segment(p2, a, b).distance_to(p2) < 2.0:
-			_say("ИТАН", "Не туда. Сначала дом отца.", 2.4)
+			var where := "Не туда. Сначала дом отца."
+			if _done.has("creature_gone"):
+				where = "Не туда. К гаражу!"
+			elif _done.has("called"):
+				where = "Не туда. Мне нужно в дом."
+			_say("ИТАН", where, 2.4)
 			_boundary_cd = 8.0
 			return
 
@@ -1265,7 +1247,7 @@ func _update_boundary_hints(pos: Vector3) -> void:
 func _finish() -> void:
 	GameManager.intro_epilogue = true
 	GameManager.wake_in_basement = true
-	get_tree().change_scene_to_file("res://scenes/IntroCutscene.tscn")
+	GameManager.change_scene_fast("res://scenes/IntroCutscene.tscn")
 
 
 # ─── Глава 1: дом ─────────────────────────────────────────────────────────────
@@ -1345,8 +1327,9 @@ func _build_chapter_props() -> void:
 	# «Наше место»: детские буквы на стене справа от шкафа Сэма
 	_wall_writing("СЭМ", Vector3(-69.9, 4.02, -230.81), 7.0, 0.0021, Color(0.82, 0.78, 0.66))
 	_wall_writing("ИТАН", Vector3(-69.62, 3.86, -230.81), -5.0, 0.0021, Color(0.82, 0.78, 0.66))
-	_names_warning = _wall_writing("ИТАН, ЕСЛИ ТЫ\nЭТО ЧИТАЕШЬ — БЕГИ.\nОНО ИДЁТ…", Vector3(-69.75, 4.3, -230.81), 2.0, 0.0013, Color(0.5, 0.06, 0.04))
-	_names_warning.visible = _basement_mode
+	_names_warning = get_node_or_null("BloodMessage")
+	if _names_warning:
+		_names_warning.visible = _basement_mode
 	# Улики в комнате отца
 	var paper := _flat_mat(Color(0.82, 0.78, 0.68))
 	var dark := _flat_mat(Color(0.12, 0.1, 0.09))
@@ -1566,8 +1549,17 @@ func _hoof(kind: String, at: Vector3, db: float) -> void:
 	_sound_at("res://assets/audio/cutscenes/hoof_%s_%d.wav" % [kind, randi() % 4 + 1], at, db, randf_range(0.94, 1.04))
 
 
+# Поимка начинает прятки заново, а прежний заход ещё ждёт свои таймеры. Номер захода
+# не даёт ему продолжить: иначе два существа ходили по комнате разом
+var _hoof_run := 0
+
 func _run_hooves(retry: bool) -> void:
+	_hoof_run += 1
+	var id := _hoof_run
+	var over := func() -> bool: return _caught or id != _hoof_run
 	_caught = false
+	_listening = false
+	_hide_watch = false
 	if not retry:
 		# Снаружи стук: не шаги человека, а копыта
 		for k in range(3):
@@ -1576,9 +1568,10 @@ func _run_hooves(retry: bool) -> void:
 		_say("ИТАН", "…Это не шаги. Копыта.", 2.0)
 		await get_tree().create_timer(1.4, false).timeout
 	await _leg_cutscene(retry)
+	_done["threat"] = true
 	# Семь секунд, чтобы залезть в шкаф
 	if not await _hide_countdown(HIDE_SECONDS):
-		_on_caught()
+		_on_caught("Оно увидело тебя. Успей в шкаф, пока оно идёт по коридору.")
 		return
 	_done["hidden"] = true
 	# Дверь медленно открывается: в проёме когти, существо осматривает комнату
@@ -1591,13 +1584,15 @@ func _run_hooves(retry: bool) -> void:
 	if door:
 		door.call("open_by_enemy", _creature)
 	_hide_watch = true
-	_warn.text = "[Q / Y, зажать]  Задержи дыхание"
+	_warn.text = GameManager.key_names("[Q / Y, зажать]  Задержи дыхание")
 	_warn.modulate.a = 1.0
 	_creature_gait = "walk"
 	_creature_speed = 0.5
 	var tw2 := create_tween()
 	tw2.tween_property(_creature, "global_position", SAM_DOOR + Vector3(-0.15, 0.0, 0.0), 1.6)
 	await tw2.finished
+	if over.call():
+		return
 	_creature_gait = "idle"
 	_creature_speed = 0.0
 	_sound_at("res://assets/audio/monster/monster_breath.wav", SAM_DOOR + Vector3(0.0, 2.0, 0.0), -2.0)
@@ -1609,7 +1604,7 @@ func _run_hooves(retry: bool) -> void:
 		turn.tween_property(_creature, "rotation:y", look, 1.0).set_trans(Tween.TRANS_SINE)
 		await turn.finished
 		await get_tree().create_timer(0.6, false).timeout
-		if _caught:
+		if over.call():
 			return
 	_listening = false
 	create_tween().tween_property(_warn, "modulate:a", 0.0, 0.4)
@@ -1619,10 +1614,12 @@ func _run_hooves(retry: bool) -> void:
 	var turn_out := create_tween()
 	turn_out.tween_property(_creature, "rotation:y", 0.0, 0.6)
 	await turn_out.finished
+	if over.call():
+		return
 	var away := create_tween()
 	away.tween_property(_creature, "global_position", Vector3(-58.0, 3.48, -222.6), 3.4)
 	await away.finished
-	if _caught:
+	if over.call():
 		return
 	_hide_watch = false
 	_creature.queue_free()
@@ -1630,6 +1627,8 @@ func _run_hooves(retry: bool) -> void:
 	for k in range(2):
 		_hoof("muffled", Vector3(-62.0, 3.6, -222.0), -6.0)
 		await get_tree().create_timer(0.9, false).timeout
+		if over.call():
+			return
 	_done["creature_gone"] = true
 	_say("ИТАН", "Ушло в соседнюю комнату… Надо выбираться. Тихо.", 3.4)
 
@@ -1638,6 +1637,7 @@ func _run_hooves(retry: bool) -> void:
 # оно входит в открытую дверь, поднимается по лестнице и идёт по коридору к комнате Сэма.
 # При повторе после смерти показывается только последний кадр.
 const HIDE_SECONDS := 7.0
+const HIDE_TASK := "Спрячься в шкаф в комнате Сэма"
 const BREATH_GRACE := 1.4         # столько можно дышать, пока оно слушает, потом услышит
 var _listening := false
 const LEG_SHOTS := [
@@ -1773,12 +1773,15 @@ func _door_at(pos: Vector3) -> Node:
 
 
 # Заметило: скример, затем снова в углу, копыта ещё раз поднимаются по лестнице
-func _on_caught() -> void:
+func _on_caught(reason: String) -> void:
 	if _caught:
 		return
 	_caught = true
 	_hide_watch = false
 	_listening = false
+	_done.erase("hidden")
+	_done.erase("creature_gone")
+	_missions.back_to(HIDE_TASK)
 	_player.set("is_in_cutscene", true)
 	_warn.modulate.a = 0.0
 	var scare := SkinwalkerScare.new()
@@ -1786,8 +1789,8 @@ func _on_caught() -> void:
 	await scare.finished
 	scare.queue_free()
 	_black.color.a = 1.0
-	_say("", "Оно нашло тебя.", 2.4)
-	await get_tree().create_timer(2.6, false).timeout
+	_say("", GameManager.key_names(reason), 3.2)
+	await get_tree().create_timer(3.5, false).timeout
 	if is_instance_valid(_creature):
 		_creature.queue_free()
 	_creature = null
@@ -1796,7 +1799,7 @@ func _on_caught() -> void:
 		door.call("interact", null)
 	_black.color.a = 1.0
 	# Нашли в шкафу: выйти из укрытия, иначе ходьба и столкновения остаются выключены
-	if _is_hidden():
+	if _player.get("is_hiding") == true:
 		_player.call("exit_hiding")
 	_player.global_position = SAM_WARDROBE + Vector3(1.4, 0.1, 0.4)
 	_player.velocity = Vector3.ZERO
@@ -1812,12 +1815,9 @@ func _on_caught() -> void:
 func _on_heard_running() -> void:
 	if _caught:
 		return
-	_done.erase("creature_gone")
-	_done.erase("hidden")
 	for k in range(3):
 		_hoof("wood", Vector3(-58.0, 3.6, -222.6), 4.0)
-	_say("ИТАН", "Слишком громко… Оно услышало.", 1.6)
-	_on_caught()
+	_on_caught("Оно услышало твои шаги. По дому — только шагом.")
 
 
 # ─── Глава 1: побег ───────────────────────────────────────────────────────────

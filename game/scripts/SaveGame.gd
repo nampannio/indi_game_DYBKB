@@ -10,13 +10,18 @@ const HIGHWAY := "res://scenes/Шоссе.json"
 
 const ORDER := ["flat", "street", "ch1", "ch2", "ch3", "ch4", "finale"]
 const CHAPTERS := {
-	"flat":   {"title": "ПРОЛОГ",  "map": "res://scenes/Квартира.json"},
-	"street": {"title": "УЛИЦА",   "map": "res://scenes/Улица.json"},
-	"ch1":    {"title": "ГЛАВА 1", "map": HIGHWAY},
-	"ch2":    {"title": "ГЛАВА 2", "map": HIGHWAY},
-	"ch3":    {"title": "ГЛАВА 3", "map": HIGHWAY},
-	"ch4":    {"title": "ГЛАВА 4", "map": "res://scenes/Лесная_тропа.json"},
-	"finale": {"title": "ФИНАЛ",   "map": "res://scenes/Заправка.json"},
+	"flat":   {"title": "ПРОЛОГ",  "name": "ТРЕТЬЯ НЕДЕЛЯ", "map": "res://scenes/Квартира.json",
+		"tip": "Телефон всегда с собой: [P]."},
+	"street": {"title": "ПРОЛОГ",  "name": "НОЧНАЯ ДОРОГА", "map": "res://scenes/Улица.json", "tip": ""},
+	"ch1":    {"title": "ГЛАВА 1", "name": "ДОМ ОТЦА", "map": HIGHWAY,
+		"tip": "Бег слышно по всему дому. Шаг — почти нет."},
+	"ch2":    {"title": "ГЛАВА 2", "name": "ПОДВАЛ", "map": HIGHWAY,
+		"tip": "Оно зовёт чужими голосами. Не отвечай."},
+	"ch3":    {"title": "ГЛАВА 3", "name": "КОРОБКА", "map": HIGHWAY,
+		"tip": "Дверь можно приоткрыть тихо: колесо мыши."},
+	"ch4":    {"title": "ГЛАВА 4", "name": "ДОМ КРЕЙНА", "map": "res://scenes/Лесная_тропа.json",
+		"tip": "Отец оставил зарубки на деревьях. Они ведут к дому."},
+	"finale": {"title": "ФИНАЛ",   "name": "ЗАПРАВКА", "map": "res://scenes/Заправка.json", "tip": ""},
 }
 
 # Глава 3 идёт на той же карте сразу после подвала: подвал готовится, но не проигрывается
@@ -45,6 +50,15 @@ static func chapter_of(map_path: String, in_basement: bool) -> String:
 	return ""
 
 
+# Титр на время загрузки: глава, её название и одна подсказка
+static func loading_card(map_path: String, in_basement: bool) -> Dictionary:
+	var id := chapter_of(map_path, in_basement)
+	if id == "":
+		return {}
+	var ch: Dictionary = CHAPTERS[id]
+	return {"title": ch["title"], "name": ch["name"], "tip": GameManager.key_names(ch["tip"])}
+
+
 static func reach(id: String) -> void:
 	playing = id
 	if not CHAPTERS.has(id):
@@ -63,7 +77,7 @@ static func saved() -> String:
 
 
 static func title(id: String) -> String:
-	return str(CHAPTERS[id]["title"]) if CHAPTERS.has(id) else ""
+	return "%s. %s" % [CHAPTERS[id]["title"], CHAPTERS[id]["name"]] if CHAPTERS.has(id) else ""
 
 
 # Игра пройдена: продолжать больше нечего

@@ -31,6 +31,19 @@ func aim(player: CharacterBody3D, target: Vector3, from: Vector3) -> void:
 	await wait(0.35)
 
 
+func press(k: Key) -> void:
+	var ev := InputEventKey.new()
+	ev.pressed = true
+	ev.keycode = k
+	ev.physical_keycode = k
+	Input.parse_input_event(ev)
+	await wait(0.05)
+	var up: InputEventKey = ev.duplicate()
+	up.pressed = false
+	Input.parse_input_event(up)
+	await wait(0.05)
+
+
 func shot(file: String) -> void:
 	await wait(0.5)
 	await RenderingServer.frame_post_draw
@@ -163,7 +176,6 @@ func _start() -> void:
 	await wait(0.15)
 	check(ch.lit and ch._lamp_lights.all(func(l): return l.visible), "Лампочка зажглась")
 	check(not GameManager.is_backpack_open, "Управление вернулось")
-	check(not GameManager.ui_ref.backpack_overlay.visible, "Панель рюкзака не открылась")
 
 	# Столб, записка, журнал
 	ch.spots.post.interact(player)
@@ -191,9 +203,15 @@ func _start() -> void:
 	ch.spots.chest.interact(player)
 	for d in ["1", "2", "3", "4"]:
 		ch._press_digit(d)
-	check(not ch.chest_open and ch.modal_open and ch._code == "", "Неверный код сбрасывается")
-	for d in ["1", "8", "1", "5"]:
-		ch._press_digit(d)
+	ch._press_digit("5")
+	check(not ch.chest_open and ch._code == "1234", "Неверный код: замок отвечает и пока не слушает")
+	await wait(0.8)
+	check(ch.modal_open and ch._code == "", "Неверный код сбрасывается")
+	# Настоящие клавиши: цифры ряда и дополнительные, Backspace
+	for k in [KEY_1, KEY_9, KEY_BACKSPACE, KEY_8, KEY_KP_1]:
+		await press(k)
+	check(ch._code == "181", "Код набирается с клавиатуры, Backspace стирает (%s)" % ch._code)
+	await press(KEY_5)
 	check(ch.chest_open and ch.modal_open, "Код 1815 открывает сундук и показывает записку №7")
 	ch._finish_modal()
 	await wait(0.15)
@@ -206,6 +224,7 @@ func _start() -> void:
 	check(player.get("is_in_cutscene") != true and not ch.spots.has("soldier"), "Солдатик взят, управление вернулось")
 
 	# Свеча и сквозняк
+	check(is_instance_valid(ch._trapdoor), "Люк под стеллажом есть с самого начала")
 	ch.spots.jar0.interact(player)
 	check(ch.spots.has("jar0"), "До сквозняка банки не трогаем")
 	await aim(player, Vector3(-55.85, -3.2, -229.95), Vector3(-55.85, -4.15, -228.7))
@@ -250,8 +269,11 @@ func _start() -> void:
 			await wait(2.6)
 	check(ch.chain_cut, "Цепь перекушена")
 
-	# Ловушка у двери
+	# Ловушка у двери: сначала предупреждение на площадке
 	var before: int = ch.caught_count
+	player.global_position = Vector3(-54.4, -2.65, -220.2)
+	await wait(0.3)
+	check(ch.caught_count == before and "за дверью" in ch._sub.text, "На площадке Итан слышит его за дверью")
 	player.global_position = Vector3(-54.4, -2.65, -218.5)
 	await wait(0.2)
 	check(ch.caught_count == before + 1, "Дверь наверху: поимка")

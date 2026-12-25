@@ -41,9 +41,8 @@ var _hearth: Area3D
 var _answers: Array[Area3D] = []
 var _layer: CanvasLayer
 var _black: ColorRect
-var _sub: Label
+var _sub: Control
 var _choice: VBoxContainer
-var _sub_tween: Tween
 var _fire_snd: AudioStreamPlayer3D
 var _voices: AudioStreamPlayer
 var _busy := false
@@ -210,9 +209,7 @@ func _hush() -> void:
 	_voices.stop()
 	if _fire_snd:
 		_fire_snd.stop()
-	if _sub_tween:
-		_sub_tween.kill()
-	_sub.modulate.a = 0.0
+	_sub.call("clear")
 
 
 # ── Мелочи ──
@@ -230,13 +227,7 @@ func _fade(alpha: float, dur: float) -> void:
 
 
 func _say(who: String, text: String, hold: float) -> void:
-	_sub.text = "%s: %s" % [who, text]
-	if _sub_tween:
-		_sub_tween.kill()
-	_sub_tween = create_tween()
-	_sub_tween.tween_property(_sub, "modulate:a", 1.0, 0.2)
-	_sub_tween.tween_interval(hold)
-	_sub_tween.tween_property(_sub, "modulate:a", 0.0, 0.4)
+	_sub.call("say", who, text, hold)
 
 
 func _play3d(id: String, pos: Vector3, db: float, looped: bool = false) -> AudioStreamPlayer3D:
@@ -302,17 +293,7 @@ func _build_ui() -> void:
 	_layer = CanvasLayer.new()
 	_layer.layer = 90
 	add_child(_layer)
-	_sub = Label.new()
-	_sub.add_theme_font_size_override("font_size", 22)
-	_sub.add_theme_color_override("font_color", Color(0.95, 0.95, 0.92))
-	_sub.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
-	_sub.add_theme_constant_override("outline_size", 4)
-	_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_sub.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	_sub.offset_top = -155.0     # выше строки [ЛКМ / E]
-	_sub.offset_bottom = -115.0
-	_sub.modulate.a = 0.0
-	_sub.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_sub = preload("res://scripts/Subtitles.gd").new()
 	_layer.add_child(_sub)
 	_black = ColorRect.new()
 	_black.color = Color(0, 0, 0, 0)

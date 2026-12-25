@@ -5,7 +5,7 @@ extends "res://scripts/BasementCreature.gd"
 # (доски на окне, скрипучая доска, часы) ведёт его туда. Увидит — погоня, ИИ скинволкера.
 # Поймает — Итан начинает с последней точки: двор, кладовка или комната отца.
 
-const ROUTE := [
+const ROUTE: Array[Vector3] = [
 	Vector3(-64.0, 0.16, -229.0),   # кухня
 	Vector3(-60.0, 0.16, -228.0),   # дверь кухни
 	Vector3(-56.5, 0.16, -221.5),   # коридор у входа
@@ -43,6 +43,7 @@ func begin(player: CharacterBody3D) -> void:
 	enemy.name = "HouseSkinwalker"
 	chapter.get_parent().add_child(enemy)
 	enemy.set_meta("scripted", true)  # ИИ включает только глава, не Main
+	enemy.call("set_fixed_waypoints", ROUTE)
 	GameManager.enemy_ref = enemy
 	enemy.connect("dragged_out", _on_dragged_out, CONNECT_DEFERRED)
 	_appear(ROUTE[route_i])
@@ -145,9 +146,15 @@ func _away_from(to: Vector3) -> int:
 	return best
 
 
-func _caught() -> void:
+func _caught(how: String = "touch") -> void:
 	catches += 1
+	# Стоит рядом, пока не погаснет экран, потом уходит на дальний конец обхода (after_black)
 	_set_ai(false)
+	enemy.velocity = Vector3.ZERO
+	chapter.call("caught", checkpoint, how)
+
+
+func after_black() -> void:
 	enemy.call("reset_ai")
 	enemy.set("_clock", 99.0)
 	var far := _away_from(checkpoint)
@@ -155,4 +162,3 @@ func _caught() -> void:
 	enemy.velocity = Vector3.ZERO
 	route_i = (far + 1) % ROUTE.size()
 	mode = "patrol"
-	chapter.call("caught", checkpoint)

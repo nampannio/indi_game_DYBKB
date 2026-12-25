@@ -110,7 +110,7 @@ func interact(opener: Node3D = null) -> void:
 			_power_up_electric_doors_with_id(lock_id)
 		else:
 			if GameManager.ui_ref:
-				GameManager.ui_ref.call("show_hint", "Электрощиток цепи №%d: Линия замкнута, питание на электродверь подано." % lock_id, 3.0)
+				GameManager.ui_ref.call("show_hint", "Щиток №%d: ток есть." % lock_id, 3.0)
 		return
 
 	# 2. Проверяем, есть ли у игрока предмет питания (батарейка или предохранитель)
@@ -135,19 +135,19 @@ func interact(opener: Node3D = null) -> void:
 
 		if cur_pwr < 3:
 			if GameManager.ui_ref:
-				GameManager.ui_ref.call("show_hint", "Питание [%d/3] установлено в щиток цепи №%d! Вставьте ещё %d шт." % [cur_pwr, lock_id, 3 - cur_pwr], 3.5)
+				GameManager.ui_ref.call("show_hint", "Щиток №%d: %d из 3." % [lock_id, cur_pwr], 3.5)
 		else:
 			# 3/3 Питание собрано! Автоматически опускаем рубильник и запитываем двери
 			_pull_switch()
 			_power_up_electric_doors_with_id(lock_id)
 			if GameManager.ui_ref:
-				GameManager.ui_ref.call("show_hint", "Все 3 питания установлены! Щиток цепи №%d замкнут, электродверь разблокирована!" % lock_id, 4.5)
+				GameManager.ui_ref.call("show_hint", "Щиток №%d: ток есть, дверь свободна." % lock_id, 4.5)
 		return
 
 	# 3. У игрока нет батареи или предохранителя
 	if GameManager.ui_ref:
 		GameManager.ui_ref.call("show_hint",
-			"Электрощиток цепи №%d: Обесточен (%d/3 питания).\nТребуются предохранители или батареи!" % [lock_id, cur_pwr], 4.0)
+			"Щиток №%d без тока (%d/3). Нужны предохранители или батареи." % [lock_id, cur_pwr], 4.0)
 
 func _has_power_item(opener: Node3D = null) -> bool:
 	return _get_held_or_available_power_item_name(opener) != ""

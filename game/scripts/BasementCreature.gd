@@ -13,19 +13,29 @@ signal opening_finished
 const ENEMY_SCENE := "res://scenes/Enemy.tscn"
 const CUT := "res://assets/audio/cutscenes/"
 const MONSTER := "res://assets/audio/monster/"
-# Запись голоса можно положить сюда; пока её нет, звучит общий звук подражания
-const VOICE_CALL := "res://assets/audio/cutscenes/voice/mimic_sam_here.wav"
-const VOICE_FALLBACK := "res://assets/audio/monster/monster_mimic.wav"
-const CALL_TEXT := "Итан… Ты здесь? Отзовись, брат…"
+# Та же запись, что в лазе: оно стоит там, где Итан лежал, а его уже нет
+const VOICE_CALL := "res://assets/audio/cutscenes/voice/mimic_sam_where.wav"
+const CALL_TEXT := "Итан?.. Итан, куда ты ушёл?.."
 
 const PARK_POS := Vector3(-54.4, -2.6, -217.9)     # комнатка за дверью, игрок туда не попадёт
 const LANDING := Vector3(-54.4, -2.62, -220.0)     # площадка наверху лестницы
 const STAIRS_FOOT := Vector3(-54.4, -4.15, -224.2)
 const WAKE_SPOT := Vector3(-58.0, -4.15, -227.5)
 const WARDROBE := Vector3(-59.0, -4.2, -219.72)
+const DOOR := Vector3(-54.4, -1.75, -219.15)
+# Обход подвала: все комнаты, а не случайные точки. Случайные искались по карте всего
+# двора, и игра замирала на полсекунды и больше
+const ROOMS: Array[Vector3] = [
+	Vector3(-58.0, -4.17, -227.5), Vector3(-57.0, -4.17, -222.5), Vector3(-54.8, -4.17, -226.0),
+	Vector3(-66.0, -4.17, -222.0), Vector3(-65.5, -4.17, -228.0),
+	Vector3(-49.0, -4.17, -225.2), Vector3(-49.0, -4.17, -229.2),
+	Vector3(-67.5, -4.17, -232.1), Vector3(-59.5, -4.17, -232.1), Vector3(-49.0, -4.17, -232.1),
+	Vector3(-67.5, -4.17, -236.5), Vector3(-61.2, -4.17, -236.0), Vector3(-55.7, -4.17, -236.5), Vector3(-51.5, -4.17, -235.2),
+]
 
 const OPENING_DELAY := 2.5      # после пробуждения: копыта на лестнице
 const OPENING_HIDE_TIME := 9.0  # столько у игрока до того, как оно спустится
+const OPENING_SEARCH := 40.0    # столько ищет того, кто не спрятался в шкаф
 const SNIFF_SECONDS := 2.2
 const ANSWER_WINDOW := 6.0
 const VISIT_EVERY := Vector2(75.0, 115.0)
@@ -57,6 +67,7 @@ var _catch_hold := 0.0
 var _step_clock := 0.0
 var _steps_above := 0.0      # пока > 0, наверху слышны шаги
 var _quiet_above := 0.0      # пауза: стоит и слушает
+var _above := Vector3(-60.0, 0.1, -225.0)
 var _prompt: Label
 var _enabled := true
 
@@ -73,6 +84,7 @@ func begin(player: CharacterBody3D) -> void:
 	enemy.name = "BasementSkinwalker"
 	chapter.get_parent().add_child(enemy)
 	enemy.set_meta("scripted", true)  # ИИ включает только глава, не Main
+	enemy.call("set_fixed_waypoints", ROOMS)
 	GameManager.enemy_ref = enemy
 	enemy.connect("dragged_out", _on_dragged_out, CONNECT_DEFERRED)
 	_park()
@@ -100,6 +112,7 @@ func _park() -> void:
 	enemy.velocity = Vector3.ZERO
 	enemy.global_position = PARK_POS
 	_set_collision(false)
+	GameManager.set_monster_stare(false, "", false)   # караулило у шкафа и ушло
 
 
 func _appear(at: Vector3) -> void:
@@ -160,7 +173,7 @@ func _opening(delta: float) -> void:
 	match phase:
 		Phase.OPENING_WAIT:
 			if _t > OPENING_DELAY and _t - delta <= OPENING_DELAY:
-				_play(MONSTER + "basement_door_open.wav", -6.0)
+				_play_at(MONSTER + "basement_door_open.wav", 0.0, DOOR)
 			if _t > OPENING_DELAY:
 				_stairs_steps(delta)
 			if _t >= OPENING_HIDE_TIME:
@@ -171,27 +184,52 @@ func _opening(delta: float) -> void:
 			# Не спрятался — работает обычный ИИ: увидит и поймает.
 			if not _player_hidden():
 				_set_ai(true)
+				# Не прячется и на глаза не попадается: искать без конца оно не станет
+				if _t > OPENING_SEARCH and int(enemy.get("state")) != 3 and not bool(enemy.call("_can_see_player")):
+					_set_phase(Phase.OPENING_LEAVE)
 				return
 			_puppet(delta, WAKE_SPOT, 2.2)
 			if _flat(enemy.global_position, WAKE_SPOT) < 1.0 or _t > 12.0:
 				_set_phase(Phase.OPENING_SNIFF)
-				_play(MONSTER + "monster_breath.wav", -4.0)
+				_play_at(MONSTER + "monster_breath.wav", 2.0, _mouth())
 		Phase.OPENING_SNIFF:
+			if _came_out():
+				return
 			_puppet(delta, null, 0.0)
 			if _t >= SNIFF_SECONDS:
 				_set_phase(Phase.OPENING_CALL)
 				_voice()
 				_show_prompt()
 		Phase.OPENING_CALL:
+			if _came_out():
+				return
 			_puppet(delta, null, 0.0)
 			if _t >= ANSWER_WINDOW:
 				_hide_prompt()
 				_set_phase(Phase.OPENING_LEAVE)
 		Phase.OPENING_LEAVE:
+			if _came_out():
+				return
 			if _walk_up(delta):
 				opening_done = true
 				opening_finished.emit()
 				_plan_next_visit()
+
+
+# Вылез из шкафа, пока оно ещё здесь: скрип дверцы слышно по всему подвалу.
+# Раньше оно не замечало Итана, пока не договорит, даже если он стоял перед ним
+func _came_out() -> bool:
+	if _player_hidden() or answered or not _player_near():
+		return false
+	_hide_prompt()
+	_set_phase(Phase.OPENING_WALK)
+	_set_ai(true)
+	enemy.call("_begin_hunt")
+	return true
+
+
+func _player_near() -> bool:
+	return bool(enemy.call("_can_see_player")) or (phase != Phase.OPENING_LEAVE and enemy.global_position.distance_to(_player.global_position) < 11.0)
 
 
 func _player_hidden() -> bool:
@@ -209,7 +247,7 @@ func answer() -> void:
 	await get_tree().create_timer(1.2, false).timeout
 	if _player.has_method("exit_hiding"):
 		_player.call("exit_hiding")
-	_caught()
+	_caught("answer")
 
 
 # ─── Визиты ─────────────────────────────────────────────────
@@ -238,7 +276,7 @@ func _idle(delta: float) -> void:
 	_ambient_above(delta)
 	if _next_visit <= 0.0:
 		_set_phase(Phase.WARNING)
-		_play(MONSTER + "basement_door_open.wav", -8.0)
+		_play_at(MONSTER + "basement_door_open.wav", -1.0, DOOR)
 
 
 func _warning(delta: float) -> void:
@@ -255,6 +293,7 @@ func _warning(delta: float) -> void:
 func _visit(_delta: float) -> void:
 	var hunting: bool = int(enemy.get("state")) == 3   # HUNT
 	if _t >= VISIT_SECONDS and not hunting:
+		GameManager.set_monster_stare(false, "", false)
 		_set_phase(Phase.LEAVING)
 
 
@@ -301,16 +340,29 @@ func _on_dragged_out() -> void:
 		_caught()
 
 
-func _caught() -> void:
+func _caught(how: String = "touch") -> void:
 	catches += 1
 	_hide_prompt()
-	_park()
-	chapter.call("caught")
+	# Стоит на месте, пока не погаснет экран: последнее, что видит Итан, — оно
+	_set_ai(false)
+	enemy.velocity = Vector3.ZERO
+	chapter.call("caught", chapter.WAKE_POS, how)
 	if not opening_done:
 		_start_opening()
 	else:
 		_plan_next_visit()
 		_next_visit = CALM_AFTER_CATCH
+
+
+# Экран чёрный: можно убирать
+func after_black() -> void:
+	_park()
+
+
+# Итан сам вышел к нему через дверь наверху
+func trap() -> void:
+	if not bool(chapter.get("_busy")):
+		_caught("door")
 
 
 # ─── Кадр ───────────────────────────────────────────────────
@@ -362,7 +414,10 @@ func _ambient_above(delta: float) -> void:
 	_step_clock -= delta
 	if _step_clock <= 0.0:
 		_step_clock = randf_range(0.55, 0.75)
-		_play(CUT + "hoof_muffled_%d.wav" % randi_range(1, 4), -16.0)
+		# Ходит по дому над головой: слышно, где именно
+		_above += Vector3(randf_range(-0.8, 0.8), 0.0, randf_range(-0.8, 0.8))
+		_above = _above.clamp(Vector3(-69.0, 0.1, -230.0), Vector3(-54.5, 0.1, -220.0))
+		_play_at(CUT + "hoof_muffled_%d.wav" % randi_range(1, 4), -2.0, _above)
 	if _steps_above <= 0.0 and randf() < 0.5:
 		_quiet_above = randf_range(4.0, 8.0)
 
@@ -371,16 +426,20 @@ func _stairs_steps(delta: float) -> void:
 	_step_clock -= delta
 	if _step_clock <= 0.0:
 		_step_clock = 0.62
-		_play(CUT + "hoof_wood_%d.wav" % randi_range(1, 4), -6.0)
+		_play_at(CUT + "hoof_wood_%d.wav" % randi_range(1, 4), 2.0, DOOR)
 
 
 func _play_steps_up() -> void:
-	_play(CUT + "hoof_wood_2.wav", -10.0)
+	_play_at(CUT + "hoof_wood_2.wav", 0.0, DOOR)
+
+
+# Откуда идёт его голос
+func _mouth() -> Vector3:
+	return enemy.global_position + Vector3.UP * 1.8
 
 
 func _voice() -> void:
-	var path := VOICE_CALL if ResourceLoader.exists(VOICE_CALL) else VOICE_FALLBACK
-	_play(path, -2.0)
+	_play_at(VOICE_CALL, 4.0, _mouth())
 	chapter.call("_say_as", "ГОЛОС СЭМА", CALL_TEXT, 3.6)
 
 
@@ -388,6 +447,10 @@ func _voice_later() -> void:
 	await get_tree().create_timer(randf_range(6.0, 12.0), false).timeout
 	if phase == Phase.VISIT and is_down():
 		_voice()
+
+
+func _play_at(path: String, db: float, at: Vector3) -> void:
+	chapter.call("_play_at", path, db, at)
 
 
 func _play(path: String, db: float) -> void:
@@ -399,7 +462,6 @@ func _play(path: String, db: float) -> void:
 
 func _build_prompt() -> void:
 	_prompt = Label.new()
-	_prompt.text = "[Пробел]  Ответить"
 	_prompt.add_theme_font_size_override("font_size", 30)
 	_prompt.add_theme_color_override("font_color", Color(0.95, 0.9, 0.82))
 	_prompt.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
@@ -407,14 +469,16 @@ func _build_prompt() -> void:
 	_prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_prompt.anchor_left = 0.0
 	_prompt.anchor_right = 1.0
-	_prompt.anchor_top = 0.62
-	_prompt.anchor_bottom = 0.62
+	# Выше красной строки про дыхание (0.61–0.68)
+	_prompt.anchor_top = 0.5
+	_prompt.anchor_bottom = 0.5
 	_prompt.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_prompt.visible = false
 	(chapter.get("_layer") as CanvasLayer).add_child(_prompt)
 
 
 func _show_prompt() -> void:
+	_prompt.text = "[Y]  Ответить" if GameManager.is_gamepad else "[Пробел]  Ответить"
 	_prompt.visible = true
 	_prompt.modulate.a = 0.0
 	var tw := create_tween().set_loops(4)

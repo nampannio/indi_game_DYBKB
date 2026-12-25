@@ -70,7 +70,7 @@ func _chime_bell() -> void:
 	GameManager.emit_signal("noise_made", global_position, 40.0)
 
 	if GameManager.ui_ref:
-		GameManager.ui_ref.call("show_hint", "БОЙ ЧАСОВ! Гул набата разносится по особняку...", 4.0)
+		GameManager.ui_ref.call("show_hint", "Часы бьют на весь дом.", 4.0)
 
 func interact(_opener: Node3D = null) -> void:
 	if not is_door_open:
@@ -83,10 +83,10 @@ func interact(_opener: Node3D = null) -> void:
 			is_looted = true
 			GameManager.pick_up_fuse("green")
 			if GameManager.ui_ref:
-				GameManager.ui_ref.call("show_hint", "В тайнике напольных часов найден ЗЕЛЁНЫЙ предохранитель!", 4.5)
+				GameManager.ui_ref.call("show_hint", "Взято: зелёный предохранитель", 4.5)
 		else:
 			if GameManager.ui_ref:
-				GameManager.ui_ref.call("show_hint", "Дверца часов открыта. Внутри пусто.", 2.5)
+				GameManager.ui_ref.call("show_hint", "Внутри пусто.", 2.5)
 	else:
 		is_door_open = false
 		if clock_door:
