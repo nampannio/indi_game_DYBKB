@@ -26,20 +26,21 @@ var _walk_s := 0.0
 
 
 func build() -> void:
-	sky_env(Color(0.36, 0.48, 0.66), Color(1.0, 0.72, 0.5), Color(0.18, 0.17, 0.16), 0.7)
+	sky_env(Color(0.2, 0.29, 0.45), Color(0.8, 0.46, 0.28), Color(0.18, 0.17, 0.16), 0.9)
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	env.tonemap_exposure = 1.0
+	env.tonemap_exposure = 0.85
+	env.fog_sky_affect = 0.15
 	env.fog_enabled = true
-	env.fog_light_color = Color(0.95, 0.78, 0.62)
+	env.fog_light_color = Color(0.62, 0.48, 0.4)
 	env.fog_density = 0.0045
-	env.fog_sun_scatter = 0.35
+	env.fog_sun_scatter = 0.08
 	env.glow_enabled = true
-	env.glow_intensity = 0.7
+	env.glow_intensity = 0.4
 	env.adjustment_enabled = true
 	env.adjustment_saturation = 0.9
 	var sun := DirectionalLight3D.new()
 	sun.light_color = Color(1.0, 0.74, 0.5)
-	sun.light_energy = 1.6
+	sun.light_energy = 1.1
 	sun.rotation_degrees = Vector3(-11, 90, 0)
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = 80.0
@@ -143,8 +144,8 @@ func run() -> void:
 		await wait(5.0)
 	# Солнце встаёт над крышей
 	await wait(2.0)
-	shot(Vector3(-91.0, 1.2, -229.5), Vector3(-62.0, 7.5, -224.5), 42.0)
-	glide(Vector3(-90.0, 1.25, -229.2), Vector3(-62.0, 8.2, -224.5), 6.0, 40.0)
+	shot(Vector3(-91.0, 1.2, -219.6), Vector3(-62.0, 7.5, -224.5), 42.0)
+	glide(Vector3(-90.0, 1.25, -219.9), Vector3(-62.0, 8.2, -224.5), 6.0, 40.0)
 	await wait(5.0)
 	# Открытое окно комнаты отца, ветер шевелит простыню на пустой кровати
 	var sheet_mat := sheet.material_override as ShaderMaterial

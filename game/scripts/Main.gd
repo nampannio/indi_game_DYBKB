@@ -304,9 +304,10 @@ func _build_sky_and_moon() -> void:
 	stars_node.multimesh = mm
 	sky_root.add_child(stars_node)
 
-	# Живой многослойный параллакс горизонта (Горы и Ночной Город)
-	var parallax = ParallaxHorizon.new()
-	sky_root.add_child(parallax)
+	# Живой многослойный параллакс горизонта (Горы и Ночной Город).
+	# За городом его нет: окна небоскрёбов светились сквозь лес
+	if not (_is_highway() or _is_crane_house() or _is_gas_station()):
+		sky_root.add_child(ParallaxHorizon.new())
 
 	# 5. Мягкий лунный свет с кинематографичными размытыми тенями (оптимизирован для высокого FPS)
 	moon_light = DirectionalLight3D.new()
@@ -1037,6 +1038,9 @@ func _spawn_player() -> void:
 
 	if _is_crane_house():
 		add_child(load("res://scripts/CraneHouseMap.gd").new())
+		# Глава 4: дорога через лес, три правила бабушки. С точки «ch5» игра начинается уже в доме
+		if "лесная" in map_json_path.to_lower() and load("res://scripts/SaveGame.gd").entry != "ch5":
+			add_child(load("res://scripts/ForestWalk.gd").new())
 		# Глава 4: Сэм на стуле «Старший», ремни → кат-сцена Ch4Sam (Jan-ky)
 		add_child(load("res://scripts/cutscenes/CraneHouseSam.gd").new())
 		# Глава 5: очаг, голоса за стеной, выбор → Ch5Crane, рассвет и финал на заправке

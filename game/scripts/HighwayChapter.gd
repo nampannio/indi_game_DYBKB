@@ -78,7 +78,6 @@ func _ready() -> void:
 	_basement_mode = GameManager.wake_in_basement
 	GameManager.wake_in_basement = false
 	_load_map_data()
-	_hide_city_horizon()
 	_build_screen()
 	_setup_fog()
 	_place_moon.call_deferred()
@@ -186,15 +185,6 @@ func _label(px: int, col: Color) -> Label:
 	l.add_theme_constant_override("outline_size", 6)
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return l
-
-
-# Городской горизонт из общей сцены здесь не нужен: его окна светились сквозь лес
-func _hide_city_horizon() -> void:
-	for n in get_parent().find_children("*", "Node3D", true, false):
-		var sc = n.get_script()
-		if sc and str(sc.resource_path).ends_with("ParallaxHorizon.gd"):
-			n.visible = false
-			n.set_process(false)
 
 
 # Внутренности дома скрыты снаружи и появляются, когда заходишь: снаружи их всё равно не видно

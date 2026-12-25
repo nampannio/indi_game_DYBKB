@@ -104,7 +104,7 @@ void fragment() {
 	float jaw = smoothstep(108.0, 122.0, py) * (1.0 - smoothstep(150.0, 162.0, py)) * skin;
 	c = mix(c, c * 0.5, stubble * jaw * (0.55 + 0.45 * vnoise(bind_pos.xy * 1100.0)));
 	float strands = vnoise(vec2(bind_pos.x * 260.0 + bind_pos.z * 200.0, bind_pos.y * 60.0));
-	c = mix(c, vec3(0.36, 0.355, 0.34) * (0.8 + 0.3 * strands) * (0.6 + 0.4 * lum / 0.2), grey_hair * hair);
+	c = mix(c, vec3(0.3, 0.295, 0.28) * (0.15 + 1.1 * strands * strands) * (0.6 + 0.4 * lum / 0.2), grey_hair * hair);
 	float skin_loose = smoothstep(0.0, 0.05, warm) * smoothstep(0.035, 0.1, lum) * (1.0 - smoothstep(0.02, 0.0, base_c.g - base_c.b + 0.03));
 	float black_zone = max(max(skin_loose, in_head), skin_band);
 	c = mix(c, vec3(0.012, 0.011, 0.013), skin_black * black_zone);

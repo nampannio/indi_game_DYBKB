@@ -613,23 +613,111 @@ static func debris(parent: Node, pos: Vector3, ext: Vector3, amount: int, col: C
 	return p
 
 
-# Луч света сквозь щель: вытянутый полупрозрачный конус
+# Хлопья пепла: рваные чешуйки, которые кружатся и медленно падают
+static func ash(parent: Node, pos: Vector3, ext: Vector3, amount: int) -> CPUParticles3D:
+	var p := debris(parent, pos, ext, amount, Color.WHITE, 0.02, 3.4)
+	var q := QuadMesh.new()
+	q.size = Vector2(0.026, 0.018)
+	var m := StandardMaterial3D.new()
+	m.vertex_color_use_as_albedo = true
+	m.vertex_color_is_srgb = true
+	m.albedo_texture = _flake_tex()
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+	m.alpha_scissor_threshold = 0.5
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	m.roughness = 1.0
+	m.metallic_specular = 0.05
+	q.material = m
+	p.mesh = q
+	p.explosiveness = 0.12
+	p.gravity = Vector3(0, -0.42, 0)
+	p.angle_max = 360.0
+	p.angular_velocity_min = -160.0
+	p.angular_velocity_max = 160.0
+	p.scale_amount_min = 0.35
+	p.scale_amount_max = 1.25
+	var shades := Gradient.new()
+	shades.set_color(0, Color(0.09, 0.085, 0.08))
+	shades.set_color(1, Color(0.33, 0.32, 0.3))
+	p.color_initial_ramp = shades
+	return p
+
+
+static func _flake_tex() -> ImageTexture:
+	var img := Image.create(32, 32, false, Image.FORMAT_RGBA8)
+	for y in 32:
+		for x in 32:
+			var v := Vector2(x - 15.5, y - 15.5) / 15.5
+			var a := v.angle()
+			var edge := 0.62 + 0.2 * sin(a * 3.0 + 0.7) + 0.13 * sin(a * 7.0) + 0.08 * sin(a * 13.0 + 2.0)
+			img.set_pixel(x, y, Color(1, 1, 1, 1.0 if v.length() < edge else 0.0))
+	return ImageTexture.create_from_image(img)
+
+
+# Кучка пепла: низкий холмик с рваным краем
+static func ash_pile(parent: Node, pos: Vector3, radius := 0.45, height := 0.09) -> MeshInstance3D:
+	var noise := FastNoiseLite.new()
+	noise.seed = 1894
+	noise.frequency = 5.0
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var n := 26
+	for j in n + 1:
+		for i in n + 1:
+			var v := Vector2(float(i) / n * 2.0 - 1.0, float(j) / n * 2.0 - 1.0)
+			var rough := noise.get_noise_2d(v.x, v.y)
+			var r := v.length() * (1.0 + 0.55 * rough)
+			var body := clampf(1.0 - r, 0.0, 1.0)
+			var grey := 0.16 + 0.22 * absf(noise.get_noise_2d(v.x * 5.0 + 9.0, v.y * 5.0))
+			st.set_color(Color(grey * 1.02, grey, grey * 0.96, smoothstep(0.02, 0.3, body)))
+			st.add_vertex(Vector3(v.x * radius, 0.006 + height * pow(body, 1.6) * (0.75 + 0.7 * absf(rough)), v.y * radius))
+	for j in n:
+		for i in n:
+			var a := j * (n + 1) + i
+			for k in [a, a + 1, a + n + 1, a + 1, a + n + 2, a + n + 1]:
+				st.add_index(k)
+	st.generate_normals()
+	var m := StandardMaterial3D.new()
+	m.vertex_color_use_as_albedo = true
+	m.vertex_color_is_srgb = true
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.roughness = 1.0
+	m.metallic_specular = 0.05
+	return mesh_node(parent, st.commit(), pos, m, Vector3.ZERO, false)
+
+
+# Луч света в тумане: к краям и вдаль тает, поэтому конуса не видно
+const SHAFT_SHADER := """
+shader_type spatial;
+render_mode unshaded, blend_add, cull_disabled, depth_draw_never, shadows_disabled, fog_disabled;
+uniform vec4 tint;
+uniform float tall = 1.0;
+varying float along;
+void vertex() { along = VERTEX.y / tall + 0.5; }
+void fragment() {
+	float edge = pow(abs(dot(normalize(NORMAL), normalize(VIEW))), 2.2);
+	ALBEDO = tint.rgb;
+	ALPHA = tint.a * edge * along * along;
+}
+"""
+
+
 static func light_shaft(parent: Node, from: Vector3, to: Vector3, width: float, col: Color) -> MeshInstance3D:
 	var cm := CylinderMesh.new()
 	var len := from.distance_to(to)
-	cm.top_radius = width * 0.35
+	cm.top_radius = width * 0.06
 	cm.bottom_radius = width
 	cm.height = len
-	cm.radial_segments = 10
+	cm.radial_segments = 28
+	cm.rings = 3
 	cm.cap_top = false
 	cm.cap_bottom = false
-	var m := StandardMaterial3D.new()
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	m.cull_mode = BaseMaterial3D.CULL_DISABLED
-	m.albedo_color = col
-	m.disable_receive_shadows = true
+	var m := ShaderMaterial.new()
+	m.shader = Shader.new()
+	m.shader.code = SHAFT_SHADER
+	m.set_shader_parameter("tint", col)
+	m.set_shader_parameter("tall", len)
 	var mi := MeshInstance3D.new()
 	mi.mesh = cm
 	mi.material_override = m
@@ -640,6 +728,35 @@ static func light_shaft(parent: Node, from: Vector3, to: Vector3, width: float, 
 	var side := dir.cross(Vector3.FORWARD if absf(dir.dot(Vector3.FORWARD)) < 0.9 else Vector3.RIGHT).normalized()
 	mi.transform = Transform3D(Basis(side, dir, side.cross(dir)).orthonormalized(), mid)
 	return mi
+
+
+# Лунная дымка за чёрной фигурой: ночью без неё силуэт сливается с лесом.
+# Куда её ставить, решает face_haze()
+static func haze(parent: Node, size: Vector2, strength := 1.0) -> Node3D:
+	var root := node(parent, Vector3.ZERO, Vector3.ZERO, "MoonHaze")
+	var m := add_mat(Color(0.3, 0.4, 0.58, minf(1.0, 0.34 * strength)))
+	m.proximity_fade_enabled = true
+	m.proximity_fade_distance = 1.6
+	quad(root, size, Vector3(0, size.y * 0.34, 0), m)
+	var rim := SpotLight3D.new()
+	rim.light_color = Color(0.6, 0.74, 1.0)
+	rim.light_energy = 7.0 * strength
+	rim.spot_range = 9.5
+	rim.spot_angle = 38.0
+	rim.transform = Transform3D(Basis.looking_at(Vector3(0, -3.0, 3.0)), Vector3(0, 4.3, -0.5))
+	root.add_child(rim)
+	return root
+
+
+# Дымка встаёт за фигурой (at) для того, кто смотрит из точки from
+static func face_haze(haze_node: Node3D, at: Vector3, from: Vector3) -> void:
+	var away := Vector3(at.x - from.x, 0.0, at.z - from.z)
+	if away.length() < 0.05:
+		return
+	away = away.normalized()
+	haze_node.global_position = Vector3(at.x, 0.0, at.z) + away * 2.6
+	haze_node.rotation.y = atan2(-away.x, -away.z)
+	haze_node.visible = true
 
 
 # Паутина в углу: квадрат с нарисованной сеткой

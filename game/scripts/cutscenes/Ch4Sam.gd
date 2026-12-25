@@ -5,8 +5,9 @@ extends Cutscene
 # открывает рот — и ни звука. «Сэм… Сэм, это я.» Сэм беззвучно плачет и пишет
 # пальцем на пыльном столе: «ПОЗДНО. ОНО ИДЁТ. ОГОНЬ — ОЧАГ». У дальней стены — очаг.
 # Итан перерезает ремни; Сэм не может стоять, Итан сажает его к стене у очага.
-# Снаружи — стук копыт. Медленный. Уверенный. КОНЕЦ ГЛАВЫ 4.
+# Снаружи — стук копыт. Медленный. Уверенный. Титр главы 5.
 
+const SaveGame := preload("res://scripts/SaveGame.gd")
 const WORDS := CraneHouse.SAM_WORDS
 const SAM_SEAT := CraneHouse.ELDER
 const SAM_WALL := CraneHouse.SAM_WALL
@@ -20,6 +21,7 @@ var mouth: MeshInstance3D
 var straps: Array = []
 var knife_rig: Node3D
 var sw: SkinwalkerModel
+var moonlit: Node3D
 var _pose_from := {}
 var _pose_to := {}
 var _pose_u := 1.0
@@ -81,6 +83,9 @@ func build() -> void:
 	sw.position = Vector3(1.8, 0, 3.45)
 	sw.rotation_degrees = Vector3(0, -90, 0)
 	sw.visible = false
+	# Лунная дымка за ним: без неё чёрная фигура в чёрном окне не видна
+	moonlit = CutsceneKit.haze(self, Vector2(4.4, 3.2), 1.3)
+	moonlit.visible = false
 
 
 func _add_mouth() -> void:
@@ -120,6 +125,7 @@ func tick(delta: float) -> void:
 	if _sw_walk:
 		sw.position.x -= delta * 0.9
 		sw.update_motion(delta, "walk", 0.9)
+		CutsceneKit.face_haze(moonlit, sw.position, cam.global_position)
 
 
 func run() -> void:
@@ -160,10 +166,11 @@ func run() -> void:
 	var scratch := loop("finger_dust", -10.0)
 	shot(Vector3(0.05, 1.45, 0.48), Vector3(-0.02, CraneHouse.TABLE_Y, -0.22), 50.0)
 	handheld = 0.3
-	var writing: Label3D = house.writing
-	for i in WORDS.length() + 1:
-		writing.text = WORDS.substr(0, i)
-		await wait(0.16 if WORDS[mini(i, WORDS.length() - 1)] != "\n" else 0.45)
+	var writing: ShaderMaterial = house.writing
+	for i in WORDS.length():
+		var pause := 0.45 if WORDS[i] == "\n" else 0.17
+		tween_prop(writing, "shader_parameter/progress", float(i + 1) / WORDS.length(), pause, Tween.TRANS_LINEAR)
+		await wait(pause)
 	stop(scratch, 0.2)
 	_writing = false
 	await wait(1.6)
@@ -224,4 +231,5 @@ func run() -> void:
 	fade_out(1.6)
 	stop(amb, 1.6)
 	await wait(1.8)
-	await card("КОНЕЦ ГЛАВЫ 4", "", 2.6, 0.8)
+	var next: Dictionary = SaveGame.CHAPTERS["ch5"]
+	await card(next["title"], next["name"], 2.6, 0.8)

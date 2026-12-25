@@ -11,7 +11,7 @@ static var _material: StandardMaterial3D = null
 static var _edge_material: StandardMaterial3D = null
 static var _meshes := {}
 static var _next_variant := 0
-static var _tuft_mesh: ArrayMesh = null
+static var _tufts := {}             # оттенок -> меш пучка
 static var _post_white: BoxMesh = null
 static var _post_band: BoxMesh = null
 static var _post_ref: BoxMesh = null
@@ -146,22 +146,17 @@ static func add_roadside(parent: Node3D, width: float, length: float, seed_v: in
 		_post(parent, Vector3(-half * 0.84, 0.0, length * 0.2 + rng.randf_range(-1.0, 1.0)), rng.randf_range(-0.09, 0.09))
 
 
-static func add_tufts(parent: Node3D, xforms: Array[Transform3D], range_end: float = 26.0) -> void:
-	if xforms.is_empty():
-		return
-	var mm := NatureKit._multimesh_of(_tuft(), xforms)
-	mm.visibility_range_end = range_end
-	mm.visibility_range_end_margin = 3.0
-	mm.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED
-	parent.add_child(mm)
+static func add_tufts(parent: Node3D, xforms: Array[Transform3D], range_end: float = 26.0, tint := Color(0.44, 0.48, 0.31)) -> void:
+	NatureKit.add_patches(parent, _tuft(tint), xforms, range_end)
 
 
-static func _tuft() -> ArrayMesh:
-	if _tuft_mesh:
-		return _tuft_mesh
+static func _tuft(tint: Color) -> ArrayMesh:
+	if _tufts.has(tint):
+		return _tufts[tint]
 	var m := StandardMaterial3D.new()
 	m.albedo_texture = TextureHelper.get_texture("res://assets/textures/nature/grass_tuft.png")
-	m.albedo_color = Color(0.44, 0.48, 0.31)
+	m.albedo_color = tint
+	m.metallic_specular = 0.08
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
 	m.alpha_scissor_threshold = 0.4
 	m.cull_mode = BaseMaterial3D.CULL_DISABLED
@@ -176,8 +171,8 @@ static func _tuft() -> ArrayMesh:
 			st.set_normal(Vector3.UP)
 			st.set_uv(spec[1])
 			st.add_vertex(spec[0])
-	_tuft_mesh = st.commit()
-	return _tuft_mesh
+	_tufts[tint] = st.commit()
+	return _tufts[tint]
 
 
 # Сигнальный столбик: белый, с чёрной полосой и световозвращателем

@@ -2,7 +2,7 @@ extends RefCounted
 
 # Сохранение по главам: в начале каждой главы игра запоминает, докуда дошёл игрок.
 # «Продолжить» в меню и «Начать заново» в паузе открывают начало этой главы.
-# Вещи и подсказки внутри глав свои, между главами переносить нечего.
+# Вещи и подсказки внутри глав свои; через главы проходит только то, что в kept.
 
 const PATH := "user://save.cfg"
 const MAIN := "res://scenes/Main.tscn"
@@ -10,7 +10,7 @@ const HIGHWAY := "res://scenes/Шоссе.json"
 
 # clock: который час в начале главы (телефон). За городом связи нет, поэтому
 # позвонить в полицию из дома отца нельзя. night: уже за полночь, воскресенье.
-const ORDER := ["flat", "street", "ch1", "ch2", "ch3", "ch3b", "ch4", "finale"]
+const ORDER := ["flat", "street", "ch1", "ch2", "ch3", "ch3b", "ch4", "ch5", "finale"]
 const CHAPTERS := {
 	"flat":   {"title": "ПРОЛОГ",  "name": "ТРЕТЬЯ НЕДЕЛЯ", "map": "res://scenes/Квартира.json", "clock": "18:40",
 		"tip": "Телефон всегда с собой: [P]."},
@@ -24,18 +24,34 @@ const CHAPTERS := {
 	"ch3b":   {"title": "ГЛАВА 3", "name": "БЕГСТВО", "map": HIGHWAY, "clock": "03:17", "far": true, "night": true,
 		"tip": "Оно слышит шаги. Замри, пока оно рядом."},
 	"ch4":    {"title": "ГЛАВА 4", "name": "ДОМ КРЕЙНА", "map": "res://scenes/Лесная_тропа.json", "clock": "03:51", "far": true, "night": true,
-		"tip": "Отец оставил зарубки на деревьях. Они ведут к дому."},
+		"tip": "Белые метки на стволах оставил отец. Они ведут к дому."},
+	"ch5":    {"title": "ГЛАВА 5", "name": "ОЧАГ", "map": "res://scenes/Лесная_тропа.json", "clock": "04:32", "far": true, "night": true,
+		"tip": "Ему нужно одно: чтобы ты ответил."},
 	"finale": {"title": "ФИНАЛ",   "name": "ЗАПРАВКА", "map": "res://scenes/Заправка.json", "clock": "08:20", "night": true, "tip": ""},
 }
 
-const ENTRIES := ["ch3b"]
+const ENTRIES := ["ch3b", "ch5"]
 
 # Глава 3 идёт на той же карте сразу после подвала: подвал готовится, но не проигрывается
 static var skip_basement := false
-# Точка внутри карты («ch3b» — бегство из дома): её скрипт сам забирает и стирает
+# Точка внутри карты («ch3b» — бегство из дома, «ch5» — у очага): её скрипт сам забирает и стирает
 static var entry := ""
 # Глава, которая идёт сейчас (для «Начать заново»)
 static var playing := ""
+# Что Итан унёс с собой и о чём вспомнят позже («photo» — снимок из куртки в лесу)
+static var kept: Array = []
+
+
+static func keep(thing: String) -> void:
+	if thing not in kept:
+		kept.append(thing)
+		_write(playing)
+
+
+static func drop(thing: String) -> void:
+	if thing in kept:
+		kept.erase(thing)
+		_write(playing)
 
 
 # Проверки из scratch/ пишут в свой файл и не трогают сохранение игрока
@@ -77,8 +93,17 @@ static func reach(id: String) -> void:
 	Phone.start_clock(ch["clock"])
 	Phone.has_signal = not ch.has("far")
 	Phone.date_text = "Воскресенье" if ch.has("night") else "Суббота"
+	if id == ORDER[0]:
+		kept.clear()
+	_write(id)
+
+
+static func _write(id: String) -> void:
+	if not CHAPTERS.has(id):
+		return
 	var cfg := ConfigFile.new()
 	cfg.set_value("game", "chapter", id)
+	cfg.set_value("game", "kept", kept)
 	cfg.save(_path())
 
 
@@ -104,6 +129,8 @@ static func clear() -> void:
 static func open(id: String) -> void:
 	if not CHAPTERS.has(id):
 		return
+	var cfg := ConfigFile.new()
+	kept = Array(cfg.get_value("game", "kept", [])) if cfg.load(_path()) == OK else []
 	GameManager.reset_state()
 	GameManager.active_map_path = CHAPTERS[id]["map"]
 	GameManager.intro_cutscene_played = id not in ["flat", "street"]

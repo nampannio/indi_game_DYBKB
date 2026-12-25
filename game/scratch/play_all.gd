@@ -5,7 +5,7 @@ extends Node
 # пишет «ПРОБЛЕМА» и помогает себе, чтобы прогон дошёл до конца.
 #   без окна и быстро:  --headless --fixed-fps 60 --path game res://scratch/play_all.tscn
 #   со снимками:        --path game --resolution 1280x720 res://scratch/play_all.tscn -- out=<папка>
-#   кусок игры:         -- from=ch2 to=ch3   (new, flat, street, ch1, ch2, ch3, ch3b, ch4, finale)
+#   кусок игры:         -- from=ch2 to=ch3   (new, flat, street, ch1, ch2, ch3, ch3b, ch4, ch5, finale)
 const MAIN := "res://scenes/Main.tscn"
 const MENU := "res://scenes/Menu.tscn"
 const FLOW := preload("res://scripts/cutscenes/PrologueFlow.gd")
@@ -515,12 +515,14 @@ func _start() -> void:
 			sd = int(a.substr(5))
 	seed(sd)
 	GameManager.reset_state()
-	var order := ["new", "flat", "street", "ch1", "ch2", "ch3", "ch3b", "ch4", "finale"]
+	var order := ["new", "flat", "street", "ch1", "ch2", "ch3", "ch3b", "ch4", "ch5", "finale"]
 	var first := order.find(from)
 	if from in ["ch3", "ch3b"]:
 		pass   # главу 3 и бегство открывают play_ch3 и play_escape через сохранение
+	elif from == "ch5":
+		preload("res://scripts/SaveGame.gd").open("ch5")
 	elif first > 0:
-		GameManager.active_map_path = "res://scenes/" + ["", "Квартира", "Улица", "Шоссе", "Шоссе", "Шоссе", "Шоссе", "Лесная_тропа", "Заправка"][first] + ".json"
+		GameManager.active_map_path = "res://scenes/" + ["", "Квартира", "Улица", "Шоссе", "Шоссе", "Шоссе", "Шоссе", "Лесная_тропа", "Лесная_тропа", "Заправка"][first] + ".json"
 		GameManager.wake_in_basement = from in ["ch2", "ch3"]
 		get_tree().change_scene_to_file(MAIN)
 	else:
@@ -535,6 +537,7 @@ func _start() -> void:
 			"ch3": await play_ch3(from == "ch3")
 			"ch3b": await play_escape(from == "ch3b")
 			"ch4": await play_ch4()
+			"ch5": await play_ch5()
 			"finale": await play_finale()
 		if order[i] == to_part:
 			break
@@ -1030,19 +1033,45 @@ func play_escape(jump := false) -> void:
 
 
 func play_ch4() -> void:
-	if not await until(func(): return node("CraneHouseSam") != null and free_now(), "лес", 240.0):
+	if not await until(func(): return node("CraneHouseSam") != null and node("ForestWalk") != null and free_now(), "лес", 240.0):
 		return
 	var sam := node("CraneHouseSam")
+	var f := node("ForestWalk")
+	await until(func(): return f.is_physics_processing(), "лес ожил", 20.0)
+	note("старт леса: %s" % _v(pl().global_position))
+	var t0 := clock
+	# По линии тропы, как ведут метки: не оборачиваясь, не отвечая и не останавливаясь
+	var home: Vector3 = f.point(400.0)
+	for go in 12:
+		var here: float = f.along(pl().global_position)
+		var from := int(here / 5.0) + 1
+		var fails: int = f.fails
+		for k in range(from, 42):
+			var goal: Vector3 = f.point(k * 5.0)
+			await walk(Vector3(goal.x, 0.2, goal.z), "тропа", 1.6)
+			if f.fails != fails or not free_now():
+				break
+		if f.fails == fails and flat_dist(pl().global_position, home) < 6.0:
+			break
+		await until(free_now, "снова у метки", 20.0)
+	if flat_dist(pl().global_position, home) >= 6.0:
+		problem("не прошёл лес: стоит на %.0f м" % f.along(pl().global_position))
+	note("лес: %.0f с, поимок %d" % [clock - t0, f.fails])
+	_catches += f.fails
+	await act(func(): return sam._spot, func(): return sam.freed or sam._busy, "перерезать ремни")
+
+
+func play_ch5() -> void:
+	if not await until(func(): return node("CraneHouseHearth") != null and node("CraneHouseHearth").phase == 1 and free_now(), "Сэм свободен", 240.0):
+		return
 	var h := node("CraneHouseHearth")
 	await wait(1.0)
-	note("старт леса: %s" % _v(pl().global_position))
-	for p in [Vector3(150, 0.2, 38), Vector3(118, 0.2, 6), Vector3(92, 0.2, 18), Vector3(58, 0.2, 2), Vector3(24, 0.2, 2)]:
-		await walk(p, "тропа", 3.0)
-	await act(func(): return sam._spot, func(): return sam.freed or sam._busy, "перерезать ремни")
-	await until(func(): return h.phase == 1 and free_now(), "Сэм свободен", 120.0)
-	await wait(1.0)
-	await act(func(): return h._hearth, func(): return h.phase == 2, "разжечь очаг")
-	await wait(15.0)   # голоса успевают позвать
+	for key in ["board_window", "board_door", "board_wall"]:
+		await act(spot_of(h, key), func(): return not h.spots.has(key), "доски: " + key)
+	for i in 5:
+		await act(func(): return h._hearth, func(): return h._busy or h.phase == 2, "очаг: " + h._hearth.hint)
+		await until(func(): return not h._busy, "очаг", 8.0)
+	await until(func(): return h.hot, "огонь набрал силу", 30.0)
 	await act(func(): return h._hearth, func(): return h.phase == 3, "бросить череп в огонь")
 
 

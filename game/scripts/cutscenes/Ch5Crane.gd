@@ -82,14 +82,14 @@ func build() -> void:
 		h.rotation_degrees = Vector3(-15, -30 * s, 65 * s)
 		h.curl = 0.6
 	fire_skull = CutsceneKit.deer_skull(self)
-	fire_skull.position = house.fire_pos + Vector3(0.05, 0.08, 0.0)
+	fire_skull.position = house.fire_pos + Vector3(0.3, 0.2, 0.06)
 	fire_skull.rotation_degrees = Vector3(10, 120, 20)
 	fire_skull.visible = false
 	# Пепел
-	ash_pile = CutsceneKit.ball(self, 0.4, KNEEL_AT + Vector3(0, 0.0, 0), CutsceneKit.mat(Color(0.2, 0.19, 0.18), 1.0), Vector3(1.0, 0.01, 1.0), 12)
-	ash_fx = CutsceneKit.debris(self, KNEEL_AT + Vector3(0, 1.2, 0), Vector3(0.25, 0.45, 0.25), 160, Color(0.35, 0.34, 0.33), 0.012, 2.6)
-	ash_fx.gravity = Vector3(0, -0.6, 0)
-	ash_fx.explosiveness = 0.15
+	ash_pile = CutsceneKit.ash_pile(self, KNEEL_AT)
+	ash_pile.scale = Vector3(0.35, 0.02, 0.35)
+	ash_pile.visible = false
+	ash_fx = CutsceneKit.ash(self, KNEEL_AT + Vector3(0, 1.15, 0), Vector3(0.24, 0.45, 0.2), 260)
 
 
 func tick(delta: float) -> void:
@@ -104,6 +104,7 @@ func tick(delta: float) -> void:
 			sw.position = _sw_from.lerp(KNEEL_AT + Vector3(0.15, 0, -0.05), 1.0 - pow(1.0 - u, 2.2))
 			sw.update_motion(delta, "sprint" if SkinwalkerModel.GAITS.has("sprint") else "run", 6.0, 1.0)
 		"face":
+			sw.rotation.y = lerp_angle(sw.rotation.y, atan2(cam_pos.x - sw.position.x, cam_pos.z - sw.position.z), minf(1.0, delta * 9.0))
 			sw.apply_scare_pose(clampf(_sw_t * 2.5, 0.0, 1.0))
 			sw._rot("spineA", 0.3)
 			sw._rot("spineB", 0.35)
@@ -169,7 +170,7 @@ func run() -> void:
 	sfx("chair_crash", -2.0, 1.0, Vector3(2.8, 1.0, -1.3), 6.0)
 	sfx("creature_lunge", -2.0, 1.0, sw.position, 6.0)
 	# Итан встаёт между ним и огнём
-	glide(STAND + Vector3(0.35, -0.02, -0.55), KNEEL_AT + Vector3(0.2, 1.9, -0.1), 0.6, 58.0, Tween.TRANS_QUAD, Tween.EASE_OUT)
+	glide(STAND + Vector3(-0.15, -0.1, 0.3), KNEEL_AT + Vector3(0.05, 1.95, 0.1), 0.6, 58.0, Tween.TRANS_QUAD, Tween.EASE_OUT)
 	await wait(0.6)
 	_sw_mode = "face"
 	_sw_t = 0.0
@@ -221,7 +222,7 @@ func run() -> void:
 	# Шкура сползает, как старая мокрая одежда
 	sfx("skin_slide", -2.0, 1.0, KNEEL_AT, 5.0)
 	crane.rotation.y = sw.rotation.y
-	crane.visible = true
+	get_tree().create_timer(2.1).timeout.connect(func(): crane.visible = true)
 	tween_prop(self, "slide", 1.0, 4.0, Tween.TRANS_SINE, Tween.EASE_IN)
 	tween_prop(self, "wet", 1.0, 1.5)
 	glide(STAND + Vector3(0.0, -0.3, 0.05), KNEEL_AT + Vector3(0, 1.15, 0), 4.0, 46.0)
@@ -248,7 +249,8 @@ func run() -> void:
 	ash_fx.restart()
 	ash_fx.emitting = true
 	var ash_v := 1.95
-	tween_prop(ash_pile, "scale", Vector3(1.0, 0.22, 1.0), 3.0)
+	ash_pile.visible = true
+	tween_prop(ash_pile, "scale", Vector3.ONE, 3.4)
 	var eyes_node := crane.skeleton.get_node_or_null("Eyes") as Node3D
 	var beard_node := crane.skeleton.get_node_or_null("Beard") as Node3D
 	# Волосы, брови, ремень с ножом — не на шейдере кожи: прячем вместе с бородой
@@ -286,8 +288,10 @@ func run() -> void:
 	tween_prop(moon_sam, "light_energy", 1.1, 2.5)
 	await wait(3.4)
 	# Тишина. Настоящая. И голос Сэма — свой
-	look_to(SAM_WALL + Vector3(0.15, 0.82, 0.0), 2.2)
-	await wait(2.6)
+	look_to(house.fire_pos + Vector3(0.0, 0.7, 0.0), 1.0)
+	await wait(1.0)
+	look_to(SAM_WALL + Vector3(0.15, 0.82, 0.0), 1.5)
+	await wait(1.9)
 	await line("sam_ethan_weak", "СЭМ", "Итан…", 1.4, SAM_WALL + Vector3(0.2, 0.9, 0), 2.0, 4.0)
 	await wait(1.0)
 	fade_out(2.0)

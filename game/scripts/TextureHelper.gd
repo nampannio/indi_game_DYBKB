@@ -17,8 +17,8 @@ const UPGRADES := {
 	"fabric.png": ["fabric", 0.7, Color(1.08, 1.08, 1.08), 0.42],
 	"metal_worn.png": ["metal", 0.5, Color(1.1, 1.1, 1.1), 0.7],
 	"concrete.png": ["concrete", 0.9, Color(0.92, 0.92, 0.92), 0.8],
-	"forest_floor.png": ["", 1.0, Color.WHITE, 1.0, "soil_n"],
-	"dirt_path.png": ["", 1.0, Color.WHITE, 1.0, "soil_n"],
+	"forest_floor.png": ["", 1.0, Color.WHITE, 1.0, "forest_floor_n"],
+	"dirt_path.png": ["", 1.0, Color.WHITE, 1.0, "dirt_path_n"],
 	"board_weathered.png": ["", 0.8, Color.WHITE, 1.0, "wood_h_n"],
 }
 

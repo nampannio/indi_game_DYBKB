@@ -72,7 +72,7 @@ func aim(target: Vector3, from: Vector3) -> Node:
 
 func use(spot: Node, target: Vector3, from: Vector3, label: String) -> void:
 	var got := await aim(target, from)
-	check(got == spot, "Прицел берёт: %s (%s)" % [label, got])
+	check(got == spot, "Прицел берёт: %s (%s, «%s», %s)" % [label, got, got.get("hint") if got else "", got.get("global_position") if got else ""])
 	spot.call("interact", player())
 
 
@@ -104,7 +104,7 @@ func _start() -> void:
 	await use(sam._spot, CraneHouse.ELDER + Vector3(0, 0.9, 0), Vector3(-0.9, 0.15, -1.7), "Сэм")
 	check(await until(func(): return h.phase == 1 and free_to_move()), "Сэм свободен, началась глава 5")
 	await wait(1.0)
-	check(h._missions.current_text() == "Разожги очаг", "Задача: разжечь очаг")
+	check(h._missions.current_text() == "Собери сухие доски для очага", "Задача: %s" % h._missions.current_text())
 	await shot("01_hearth_cold.png")
 
 	# Из дома не выйти
@@ -115,13 +115,42 @@ func _start() -> void:
 	Input.action_release("move_forward")
 	check(player().global_position.x < 3.0, "Дверь закрыта, пока снаружи оно (x=%.2f)" % player().global_position.x)
 
-	await use(h._hearth, Vector3(-2.35, 0.8, 0.0), Vector3(-1.5, 0.15, 0.95), "очаг")
-	check(await until(func(): return h.phase == 2), "Огонь горит, зовут голоса")
+	# Без досок огня нет
+	var at_hearth := Vector3(-1.5, 0.15, 0.95)
+	await use(h._hearth, Vector3(-2.35, 0.8, 0.0), at_hearth, "холодный очаг")
+	await wait(0.5)
+	check(h._fuel == 0 and h.phase == 1 and h._sub.text.contains("доски"), "Без досок очаг не горит: %s" % h._sub.text)
+	var stand := {"board_window": Vector3(-0.55, 0.15, -1.45), "board_door": Vector3(2.15, 0.15, -1.0), "board_wall": Vector3(1.3, 0.15, 1.5)}
+	for key: String in stand:
+		var at: Vector3 = h.BOARDS[key][0] + Vector3(0, 0.1, 0)
+		await aim(at, stand[key])
+		await shot("01_%s.png" % key)
+		await use(h.spots[key], at, stand[key], key)
+		await wait(0.4)
+		if h.boards == 2:
+			check(is_instance_valid(h._deer), "После второй доски в окне олень")
+			var eyes: Vector3 = h._deer_eyes
+			await aim(eyes, Vector3(1.7, 0.15, -1.0) if eyes.z > 0.0 else Vector3(1.7, 0.15, 1.2))
+			await wait(0.35)
+			await shot("01_deer.png")
+			check(await until(func(): return not is_instance_valid(h._deer), 3.0), "Посмотрел — его уже нет")
+	check(h.boards == 3 and h._missions.current_text() == "Разожги очаг", "Доски собраны, задача: %s" % h._missions.current_text())
+	for i in 5:
+		await use(h._hearth, Vector3(-2.35, 0.8, 0.0), at_hearth, "очаг: %s" % h._hearth.hint)
+		await wait(0.15)
+		await shot("01_light_%d.png" % i)
+		await until(func(): return not h._busy, 5.0)
+	check(await until(func(): return h.phase == 2), "С третьего раза занялось, зовут голоса")
+	h._hearth.interact()
+	check(h.phase == 2 and not h.hot, "Пока огонь слабый, череп не бросить")
 	await wait(1.9)
 	check(h._voices.playing and h._sub.text.begins_with("ГОЛОС"), "Голоса звучат, есть субтитр: %s" % h._sub.text)
 	await aim(Vector3(-2.5, 0.7, 0.0), Vector3(-1.3, 0.15, 1.2))
 	await shot("02_hearth_fire.png")
 	check((h._hearth.get_interaction_hint() as String).contains("Бросить череп"), "У очага: бросить череп")
+	check(await until(func(): return h.hot, 12.0), "Огонь набрал силу")
+	await wait(1.0)
+	check(h._missions.current_text() == "Брось череп в огонь", "Задача: %s" % h._missions.current_text())
 
 	# Плохая концовка и возврат
 	await use(h._answers[0], Vector3(2.72, 1.2, 1.2), Vector3(1.7, 0.15, 1.6), "дверь: ответить")

@@ -1,4 +1,4 @@
-extends Node3D
+extends "res://scripts/StoryChapter.gd"
 
 # Глава 2, подвал: загадки по сюжету Досыма. Запускается на карте «Шоссе», когда Итан
 # очнулся в подвале (GameManager.wake_in_basement).
@@ -8,15 +8,11 @@ extends Node3D
 # снять банки по одной → отодвинуть стеллаж → болторезы → цепь в несколько попыток → люк.
 # Дверь наверху лестницы открыта, но выход через неё всегда заканчивается поимкой.
 
-const StorySpot := preload("res://scripts/StorySpot.gd")
 const BasementCreature := preload("res://scripts/BasementCreature.gd")
 
 signal alerted(reason: String)  # громкий звук: сюда подключается существо
 
 const MAP_FILE := "res://scenes/Шоссе.json"
-const SFX := "res://assets/audio/"
-const CUT := "res://assets/audio/cutscenes/"
-const MONSTER := "res://assets/audio/monster/"
 
 const CHEST_CODE := "1815"
 const BASEMENT_AMBIENT := Color(0.2, 0.19, 0.2)
@@ -55,7 +51,6 @@ const POST_TEXT := "Отметки роста, ножом по дереву. Г�
 const CHEST_LID := "На крышке выцарапано:\n«Последний год, когда мы были все вместе»"
 const FUSE_SCHEME := "Схема отца на крышке щитка:\nI — верх дома     II — двор     III — подвал"
 
-var spots: Dictionary = {}
 var has_fuse := false
 var lit := false
 var post_seen := false
@@ -70,9 +65,7 @@ var chain_cut := false
 var escaped := false
 var alerts := 0
 var caught_count := 0
-var modal_open := false
 
-var _player: CharacterBody3D
 var _camera: Camera3D
 var _objects: Dictionary = {}    # id карты -> узел
 var _jar_nodes: Array = []
@@ -93,14 +86,8 @@ var _door_warned := false
 var _code_locked := false
 var _code_window := false
 var _wardrobe_wait := 0.0
-var _busy := false
-var _missions: MissionTracker
 var creature: Node
 
-var _layer: CanvasLayer
-var _black: ColorRect
-var _sub: Control
-var _modal: Control
 var _code := ""
 var _code_label: Label
 
@@ -266,20 +253,6 @@ func _add_spots() -> void:
 		_spot("jar%d" % i, _jar_nodes[i][2] + Vector3(0.08, 0.02, 0), Vector3(0.3, 0.32, 0.26), "Снять банку", _on_jar.bind(i))
 
 
-func _spot(key: String, pos: Vector3, side: Vector3, action: String, use: Callable) -> void:
-	var s := StorySpot.new()
-	s.setup(action, use, side)
-	add_child(s)
-	s.global_position = pos
-	spots[key] = s
-
-
-func _drop_spot(key: String) -> void:
-	if spots.has(key):
-		(spots[key] as Node).queue_free()
-		spots.erase(key)
-
-
 func _add_props() -> void:
 	for i in range(1, NOTES.size()):
 		_outline("note%d" % i, _paper(NOTES[i][1]))
@@ -296,11 +269,6 @@ func _add_props() -> void:
 
 
 # Точка действия невидима; игрок видит обводку этого предмета
-func _outline(key: String, node: Variant) -> void:
-	if spots.has(key) and node is Node and is_instance_valid(node):
-		(spots[key] as StorySpot).highlight = node
-
-
 func _paper(pos: Vector3) -> MeshInstance3D:
 	var m := MeshInstance3D.new()
 	var box := BoxMesh.new()
@@ -880,119 +848,25 @@ func _check_wardrobe_note() -> void:
 		_read_note(0)
 
 
-# ─── Окна: бумага, щиток, кодовый замок ─────────────────────
-
-func _open_modal(panel: Control) -> void:
-	_close_modal()
-	modal_open = true
-	_modal_is_paper = false
-	GameManager.is_backpack_open = true
-	Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
-	var dim := ColorRect.new()
-	dim.color = Color(0, 0, 0, 0.55)
-	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var centre := CenterContainer.new()
-	centre.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	dim.add_child(centre)
-	centre.add_child(panel)
-	_layer.add_child(dim)
-	_modal = dim
-
+# ─── Окна: щиток, кодовый замок (бумага и общее — в StoryChapter) ───
 
 func _close_modal() -> void:
-	if not modal_open:
-		return
-	modal_open = false
 	_code_window = false
-	if is_instance_valid(_modal):
-		_modal.queue_free()
-	_release_player()
+	super()
 
 
-# Игрок опрашивает клавиши в физическом кадре. Если отпустить его сразу, то же нажатие
-# E снова откроет записку, а Esc выпустит мышь из окна.
-func _release_player() -> void:
-	await get_tree().physics_frame
-	await get_tree().physics_frame
-	if modal_open:
-		return
-	GameManager.is_backpack_open = false
-	Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
-
-
-func _input(event: InputEvent) -> void:
-	if not modal_open:
-		return
-	if _code_window and event is InputEventKey and event.pressed and not event.echo:
-		var k: int = event.physical_keycode
-		if (k >= KEY_0 and k <= KEY_9) or (k >= KEY_KP_0 and k <= KEY_KP_9):
-			_press_digit(str(k - (KEY_KP_0 if k >= KEY_KP_0 else KEY_0)))
-			get_viewport().set_input_as_handled()
-			return
-		if k == KEY_BACKSPACE:
-			_erase_digit()
-			get_viewport().set_input_as_handled()
-			return
-	# Физическая клавиша: на русской раскладке keycode у E другой
-	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode in [KEY_ESCAPE, KEY_E, KEY_TAB, KEY_X]:
-		if event.physical_keycode == KEY_ESCAPE or (event.physical_keycode == KEY_E and _modal_is_paper):
-			_finish_modal()
-		get_viewport().set_input_as_handled()
-	elif _modal_is_paper and event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-		_finish_modal()
-		get_viewport().set_input_as_handled()
-	elif event is InputEventJoypadButton and event.pressed and event.button_index == JOY_BUTTON_B:
-		_finish_modal()
-		get_viewport().set_input_as_handled()
-
-
-var _after_modal: Callable
-var _modal_is_paper := false
-
-func _finish_modal() -> void:
-	_close_modal()
-	if _after_modal.is_valid():
-		var after := _after_modal
-		_after_modal = Callable()
-		after.call()
-
-
-func _panel(width: float, paper: bool) -> VBoxContainer:
-	return _panel_with(width, Color(0.82, 0.77, 0.62) if paper else Color(0.09, 0.09, 0.1))
-
-
-func _panel_with(width: float, color: Color) -> VBoxContainer:
-	var card := PanelContainer.new()
-	card.custom_minimum_size.x = width
-	var style := StyleBoxFlat.new()
-	style.bg_color = color
-	style.set_corner_radius_all(3)
-	style.set_content_margin_all(26)
-	card.add_theme_stylebox_override("panel", style)
-	var column := VBoxContainer.new()
-	column.add_theme_constant_override("separation", 14)
-	card.add_child(column)
-	_open_modal(card)
-	return column
-
-
-func _text(value: String, size_px: int, color: Color) -> Label:
-	var l := Label.new()
-	l.text = value
-	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	l.add_theme_font_size_override("font_size", size_px)
-	l.add_theme_color_override("font_color", color)
-	return l
-
-
-func _show_paper(title: String, body: String, after: Callable = Callable()) -> void:
-	var ink := Color(0.13, 0.1, 0.07)
-	var column := _panel(560.0, true)
-	_modal_is_paper = true
-	column.add_child(_text(title, 15, Color(0.36, 0.28, 0.18)))
-	column.add_child(_text(body, 21, ink))
-	column.add_child(_text(GameManager.key_names("[Esc / E / ЛКМ]  Закрыть"), 14, Color(0.36, 0.28, 0.18)))
-	_after_modal = after
+# Цифры замка с клавиатуры
+func _modal_key(event: InputEvent) -> bool:
+	if not _code_window or not (event is InputEventKey) or not event.pressed or event.echo:
+		return false
+	var k: int = event.physical_keycode
+	if (k >= KEY_0 and k <= KEY_9) or (k >= KEY_KP_0 and k <= KEY_KP_9):
+		_press_digit(str(k - (KEY_KP_0 if k >= KEY_KP_0 else KEY_0)))
+		return true
+	if k == KEY_BACKSPACE:
+		_erase_digit()
+		return true
+	return false
 
 
 func _show_fusebox() -> void:
@@ -1066,64 +940,3 @@ func _press_digit(digit: String) -> void:
 	_code_label.text = _code_view()
 	if _code.length() == 4:
 		_try_code()
-
-
-# ─── Звук, реплики, затемнение ──────────────────────────────
-
-func _play(path: String, db: float) -> void:
-	if not ResourceLoader.exists(path):
-		return
-	var p := AudioStreamPlayer.new()
-	p.stream = load(path)
-	p.volume_db = db
-	add_child(p)
-	p.play()
-	p.finished.connect(p.queue_free)
-
-
-# Звук из своего места: шаги наверху, копыта на лестнице, голос у него за спиной
-func _play_at(path: String, db: float, at: Vector3) -> void:
-	if not ResourceLoader.exists(path):
-		return
-	var p := AudioStreamPlayer3D.new()
-	p.stream = load(path)
-	p.volume_db = db
-	p.unit_size = 6.0
-	p.max_distance = 34.0
-	add_child(p)
-	p.global_position = at
-	p.play()
-	p.finished.connect(p.queue_free)
-
-
-func _build_ui() -> void:
-	_layer = CanvasLayer.new()
-	_layer.layer = 70
-	add_child(_layer)
-	_black = ColorRect.new()
-	_black.color = Color(0, 0, 0, 0)
-	_black.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_black.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_layer.add_child(_black)
-	_sub = preload("res://scripts/Subtitles.gd").new()
-	_layer.add_child(_sub)
-
-
-func _fade(alpha: float, seconds: float) -> void:
-	var tw := create_tween()
-	tw.tween_property(_black, "color:a", alpha, seconds)
-	await tw.finished
-
-
-func _say(text: String, hold: float) -> void:
-	_say_as("ИТАН", text, hold)
-
-
-func _say_as(who: String, text: String, hold: float) -> void:
-	hold = maxf(hold, preload("res://scripts/GameVoice.gd").play(self, text) + 0.3)
-	_sub.call("say", who, text, hold)
-
-
-func _toast(item: String) -> void:
-	if GameManager.ui_ref and GameManager.ui_ref.has_method("show_hint"):
-		GameManager.ui_ref.call("show_hint", "Взято: " + item, 2.0)

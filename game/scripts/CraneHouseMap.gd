@@ -78,8 +78,11 @@ func _prepare_start() -> void:
 	if lamp:
 		lamp.visible = false
 	var player = GameManager.player_ref
+	var sam := get_parent().get_node_or_null("CraneHouseSam")
 	if is_instance_valid(player):
-		if "лесная" in GameManager.active_map_path.to_lower():
+		if sam and sam.get("freed") == true:
+			sam.call("stand_by_hearth")   # продолжили с главы 5: Сэм уже свободен
+		elif "лесная" in GameManager.active_map_path.to_lower():
 			# Глава 4: Итан входит в лес с дальнего конца тропы
 			player.global_position = Trail.START
 			var line: Array = Trail.samples()
@@ -103,12 +106,8 @@ func _charred() -> Color:
 
 # ── Земля, тропа, трава, лес ──
 func _build_ground() -> void:
-	var mat := CutsceneKit.tmat("forest_floor.png", Color(0.46, 0.48, 0.4), 0.4)
-	CutsceneKit.ground(self, Vector3(90, 0.006, 15), Vector2(380, 300), mat)
+	CutsceneKit.ground(self, Vector3(90, 0.006, 15), Vector2(380, 300), NatureKit.floor_mat(Color(0.62, 0.56, 0.46)))
 	_solid(Vector3(90, -0.5, 15), Vector3(460, 1.0, 360))
-	# Вытоптанная тропа от леса к двери
-	_bx(Vector3(11.5, 0.012, 1.5), Vector3(9.0, 0.016, 1.2), Color(0.5, 0.45, 0.38), Vector3(0, 2, 0))
-	_flush(_tex("dirt_path.png", 0.8, 1.0))
 
 	var avoid := func(x: float, z: float) -> bool:
 		return Trail.dist(x, z) < 3.0
@@ -138,7 +137,7 @@ func _build_ground() -> void:
 			continue
 		tufts.append(_xf(p, Vector3(0, _rng.randf() * 360.0, 0), Vector3.ONE * _rng.randf_range(0.45, 1.05)))
 		made += 1
-	RoadKit.add_tufts(self, tufts, 26.0)
+	RoadKit.add_tufts(self, tufts, 26.0, Trail.GRASS)
 
 
 # ── Стены из брёвен: углы перекрещиваются, проёмы вырезаны ──

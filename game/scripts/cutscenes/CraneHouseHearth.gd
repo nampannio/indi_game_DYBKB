@@ -1,18 +1,21 @@
-extends Node3D
+extends "res://scripts/StoryChapter.gd"
 
 # Глава 5 в игре: очаг в доме Крейна (ставит Main рядом с CraneHouseSam на картах
 # «Дом Крейна» и «Лесная тропа»). Начинается по сигналу CraneHouseSam.sam_freed.
-#   1. «Разожги очаг»: [ЛКМ / E] у очага. Снаружи вокруг дома ходят копыта, выйти нельзя.
-#   2. За стенами зовут голоса отца и Сэма (voices_outside). Выбор игрока:
+#   1. «Собери сухие доски»: три места в доме. Снаружи вокруг дома ходят копыта, выйти
+#      нельзя; после второй доски в окно заглядывает чёрный олень.
+#   2. «Разожги очаг»: доски, керосин отца, зажигалка из подвала (не с первого раза).
+#   3. Огонь набирает силу, а за стенами зовут голоса отца и Сэма (voices_outside). Выбор:
 #        — у очага «Бросить череп в огонь» → кат-сцена Ch5Crane (реплика «Ты не мой отец»,
 #          бросок, «Назвать имя») → Ch5Dawn → карта «Заправка» (FinaleStation) → «КОНЕЦ»;
-#        — у двери или окна «Ответить» → BadEnding. Сохранений в игре нет, поэтому после неё
-#          можно вернуться к очагу или выйти в меню.
+#        — у двери или окна «Ответить» → BadEnding. После неё можно вернуться к очагу
+#          или выйти в меню.
 # Реплики голосов — те же, что записаны в voices_outside.wav (generate_cutscene_audio.js).
 
 signal ended(good: bool)
 
 enum Phase { WAIT, LIGHT, VOICES, END }
+enum Fuel { NONE, WOOD, KEROSENE }
 
 const CRANE := "res://scenes/cutscenes/Ch5Crane.tscn"
 const DAWN := "res://scenes/cutscenes/Ch5Dawn.tscn"
@@ -20,12 +23,18 @@ const BAD := "res://scenes/cutscenes/BadEnding.tscn"
 const MAIN := "res://scenes/Main.tscn"
 const MENU := "res://scenes/Menu.tscn"
 const FINALE_MAP := "res://scenes/Заправка.json"
-const SND := "res://assets/audio/cutscenes/"
-const Spot := preload("res://scripts/StorySpot.gd")
 
 const FIRE_AT := Vector3(-2.68, 0.1, 0.0)
 const BY_HEARTH := Vector3(-1.6, 0.15, 1.0)    # куда игрок возвращается после плохой концовки
 const VOICES_EVERY := 13.0
+const HOT_AFTER := 9.0          # столько огонь разгорается: голоса успевают позвать
+const FLICKS := 3               # с какого раза загорается зажигалка
+# Где лежат сухие доски: место и поворот
+const BOARDS := {
+	"board_window": [Vector3(-1.15, 0.03, -2.1), 8.0],
+	"board_door": [Vector3(2.5, 0.03, 0.0), 84.0],
+	"board_wall": [Vector3(0.55, 0.03, 2.1), -5.0],
+}
 # [секунда внутри записи, кто, что]
 const VOICE_LINES := [
 	[0.2, "ГОЛОС ОТЦА", "Ответь мне, сынок. Один раз."],
@@ -35,28 +44,41 @@ const VOICE_LINES := [
 
 var phase: int = Phase.WAIT
 var fire: CutsceneKit.Fire
+var boards := 0
+var hot := false                 # огонь набрал силу, череп можно бросать
 
-var _missions: MissionTracker
-var _hearth: Area3D
+var _hearth: StorySpot
 var _answers: Array[Area3D] = []
-var _layer: CanvasLayer
-var _black: ColorRect
-var _sub: Control
 var _choice: VBoxContainer
 var _fire_snd: AudioStreamPlayer3D
 var _voices: AudioStreamPlayer
-var _busy := false
+var _fuel: int = Fuel.NONE
+var _flicks := 0
+var _fire_t := 0.0
 var _voice_t := 0.0
 var _voice_line := 0
 var _voice_on := false
 var _hoof_t := 1.5
 var _hoof_a := 0.0
 var _hoof_i := 0
+var _piles: Dictionary = {}
+var _deer: Node3D
+var _deer_eyes := Vector3.ZERO
+var _watched := 0.0
+var _door_t := 0.0
 
 
 func _ready() -> void:
 	name = "CraneHouseHearth"
 	_build_ui()
+	_layer.layer = 90
+	_build_choice()
+	_voices = AudioStreamPlayer.new()
+	if ResourceLoader.exists(CUT + "voices_outside.wav"):
+		_voices.stream = load(CUT + "voices_outside.wav")
+	_voices.volume_db = -7.0
+	add_child(_voices)
+	_build_boards()
 	var sam := get_parent().get_node_or_null("CraneHouseSam")
 	if sam:
 		sam.connect("sam_freed", start)
@@ -67,53 +89,200 @@ func start() -> void:
 	if phase != Phase.WAIT:
 		return
 	phase = Phase.LIGHT
+	_player = GameManager.player_ref
 	_block_door()
-	_hearth = _spot("Разжечь огонь", _on_hearth, Vector3(-2.2, 0.75, 0.0), Vector3(0.3, 1.3, 1.3))
+	_spot("hearth", Vector3(-2.2, 0.75, 0.0), Vector3(0.3, 1.3, 1.3), "Разжечь огонь", _on_hearth)
+	_hearth = spots["hearth"]
+	for key: String in BOARDS:
+		_spot(key, BOARDS[key][0] + Vector3(0, 0.12, 0), Vector3(0.8, 0.34, 0.5) if key != "board_door" else Vector3(0.5, 0.34, 0.8), "Взять доски", _on_board.bind(key))
+		_outline(key, _piles[key])
 	# Список задач главы 4 ещё гаснет на том же месте
 	await get_tree().create_timer(0.7, false).timeout
 	if phase == Phase.END:
 		return
 	_missions = MissionTracker.new()
 	_missions.setup([
+		{"text": "Собери сухие доски для очага", "done": func(): return boards >= BOARDS.size()},
 		{"text": "Разожги очаг", "done": func(): return phase >= Phase.VOICES},
-		{"text": "Не отвечай голосам. Брось череп в огонь", "done": func(): return phase == Phase.END},
+		{"text": "Не отвечай голосам. Жди, пока огонь наберёт силу", "done": func(): return hot},
+		{"text": "Брось череп в огонь", "done": func(): return phase == Phase.END},
 	])
 	add_child(_missions)
 
 
 func _process(delta: float) -> void:
-	if phase == Phase.WAIT or phase == Phase.END or _busy:
+	if phase == Phase.WAIT or phase == Phase.END:
+		return
+	_watch_deer(delta)
+	if _busy:
 		return
 	_hooves(delta)
-	if phase == Phase.VOICES:
+	if phase == Phase.LIGHT:
+		_at_door(delta)
+	else:
 		_call_voices(delta)
+		_fire_t += delta
+		if not hot and _fire_t >= HOT_AFTER:
+			hot = true
+			create_tween().tween_property(fire, "level", 1.35, 1.2)
+			_play_at(CUT + "fire_ignite.wav", -10.0, FIRE_AT)
 
 
-# ── Действия игрока ──
+# ── Доски ──
+func _on_board(key: String) -> void:
+	if not spots.has(key):
+		return
+	_drop_spot(key)
+	(_piles[key] as Node3D).visible = false
+	boards += 1
+	_play_at(CUT + "hand_slide_wood.wav", -2.0, BOARDS[key][0])
+	_play(SFX + "bag_item_select.wav", -10.0)
+	match boards:
+		1:
+			_say("Сухие. Гореть будут.", 1.8)
+		2:
+			_peek()
+		3:
+			_say("Хватит. К очагу.", 1.8)
+
+
+# Копыта смолкают, и в окно смотрит чёрный олень. Взгляд на него ничего не меняет:
+# бабушка велела не останавливаться
+func _peek() -> void:
+	var eye := _player.global_position + Vector3(0, 1.6, 0)
+	var left: bool = eye.distance_to(CraneHouse.WIN_L) > eye.distance_to(CraneHouse.WIN_R)
+	var win := CraneHouse.WIN_L if left else CraneHouse.WIN_R
+	var out := -1.0 if left else 1.0
+	_deer = CutsceneKit.deer(self, 2.25)
+	var model := _deer.get_child(0)
+	var points: Array = model.get("eye_points")
+	var at: Vector3 = (points[0] + points[1]) * 0.5
+	_deer.rotation.y = 0.0 if left else PI
+	_deer_eyes = Vector3(win.x, at.y, win.z + out * 0.16)
+	# Глаза оказываются в проёме окна, всё остальное за стеной
+	_deer.position = _deer_eyes - _deer.basis * at
+	# Лунная дымка за окном: без неё чёрная морда сливается с ночью
+	var haze := CutsceneKit.haze(_deer, Vector2(4.0, 3.0), 0.75)
+	CutsceneKit.face_haze(haze, _deer_eyes, _player.global_position)
+	_watched = 0.0
+	_hoof_t = 7.0
+	_play_at(CUT + "grass_rustle.wav", 4.0, _deer_eyes)
+	get_tree().create_timer(0.8, false).timeout.connect(func() -> void:
+		if is_instance_valid(_deer):
+			_play_at(CUT + "creature_breath.wav", 4.0, _deer_eyes))
+
+
+func _watch_deer(delta: float) -> void:
+	if not is_instance_valid(_deer):
+		return
+	var cam := get_viewport().get_camera_3d()
+	if cam == null:
+		return
+	var to := _deer_eyes - cam.global_position
+	if (-cam.global_basis.z).angle_to(to) < deg_to_rad(26.0):
+		_watched += delta
+	if _watched < 0.9 and to.length() > 1.3:
+		return
+	_deer.queue_free()
+	_deer = null
+	VHSOverlay.glitch(0.9)
+	_play(CUT + "freeze_hit.wav", -8.0)
+	_play_at(CUT + "body_shift.wav", 2.0, _deer_eyes)
+	_say("(про себя) Не останавливаться.", 2.0)
+	_hoof_t = 1.6
+
+
+# Наружу нельзя: проём пустой, но за ним ходят копыта
+func _at_door(delta: float) -> void:
+	_door_t -= delta
+	if _door_t > 0.0 or not is_instance_valid(_player):
+		return
+	var p := _player.global_position
+	if p.x > 2.3 and absf(p.z - CraneHouse.DOOR.z) < 0.55:
+		_door_t = 14.0
+		_say("Оно ходит у самого порога. Наружу нельзя.", 2.4)
+
+
+# ── Очаг ──
 func _on_hearth() -> void:
 	if _busy:
 		return
 	if phase == Phase.LIGHT:
 		_light()
 	elif phase == Phase.VOICES:
-		_throw_skull()
+		if hot:
+			_throw_skull()
+		else:
+			_say("Рано. Пусть разгорится.", 1.8)
 
 
 func _light() -> void:
+	if boards < BOARDS.size():
+		_say("Одну золу не разжечь. Нужны сухие доски.", 2.4)
+		return
 	_busy = true
-	_lay_wood()
-	_play3d("fire_ignite", FIRE_AT, -4.0)
+	match _fuel:
+		Fuel.NONE:
+			_lay_wood()
+			_play_at(CUT + "lid_push.wav", -4.0, FIRE_AT)
+			await get_tree().create_timer(0.7, false).timeout
+			_fuel = Fuel.WOOD
+			_hearth.hint = "[ЛКМ / E]  Облить керосином"
+		Fuel.WOOD:
+			_play_at(SFX + "kerosene_pour.wav", -2.0, FIRE_AT)
+			_say("Папин керосин. Займётся сразу.", 2.2)
+			await get_tree().create_timer(2.0, false).timeout
+			_fuel = Fuel.KEROSENE
+			_hearth.hint = "[ЛКМ / E]  Чиркнуть зажигалкой"
+		Fuel.KEROSENE:
+			await _flick()
+	_busy = false
+
+
+# Искра есть, огня нет. На второй раз в стену бьёт снаружи
+func _flick() -> void:
+	_flicks += 1
+	_play_at(SFX + "lighter_flick.wav", 0.0, FIRE_AT + Vector3(0.35, 0.4, 0))
+	var spark := OmniLight3D.new()
+	spark.light_color = Color(1.0, 0.72, 0.4)
+	spark.light_energy = 2.2
+	spark.omni_range = 2.4
+	add_child(spark)
+	spark.position = FIRE_AT + Vector3(0.45, 0.45, 0.0)
+	var tw := create_tween()
+	tw.tween_property(spark, "light_energy", 0.0, 0.22).set_delay(0.06)
+	tw.tween_callback(spark.queue_free)
+	if _flicks >= FLICKS:
+		await get_tree().create_timer(0.2, false).timeout
+		await _ignite()
+		return
+	await get_tree().create_timer(0.45, false).timeout
+	if _flicks == 2:
+		_play_at(CUT + "hoof_wood_2.wav", 9.0, CraneHouse.DOOR + Vector3(0, 1.2, 0))
+		_play_at(CUT + "body_slump.wav", 5.0, CraneHouse.DOOR + Vector3(0, 1.2, 0))
+		CutsceneKit.debris(self, Vector3(-0.4, 2.3, 0.4), Vector3(1.8, 0.05, 1.6), 60, Color(0.3, 0.27, 0.23), 0.014, 1.4).emitting = true
+		if _player.has_method("apply_cough_camera_trauma"):
+			_player.call("apply_cough_camera_trauma", 0.35, 0.5)
+		_say("Ну же… Ну!", 1.4)
+
+
+func _ignite() -> void:
+	if is_instance_valid(_deer):
+		_deer.queue_free()
+	_play_at(CUT + "fire_ignite.wav", -2.0, FIRE_AT)
 	fire = CutsceneKit.fire(self, FIRE_AT, 1.0)
 	fire.level = 0.1
-	create_tween().tween_property(fire, "level", 1.0, 1.4)
-	_fire_snd = _play3d("fire_loop", FIRE_AT, -8.0, true)
+	create_tween().tween_property(fire, "level", 0.85, 1.4)
+	_fire_snd = _fire_loop()
 	await get_tree().create_timer(1.6, false).timeout
 	_hearth.hint = "[ЛКМ / E]  Бросить череп в огонь"
+	var i := 0
 	for at in [[Vector3(2.72, 1.1, CraneHouse.DOOR.z), Vector3(0.2, 2.0, 1.0)], [CraneHouse.WIN_L + Vector3(0, 0, 0.28), Vector3(1.1, 1.1, 0.2)], [CraneHouse.WIN_R + Vector3(0, 0, -0.28), Vector3(1.1, 1.1, 0.2)]]:
-		_answers.append(_spot("Ответить", _on_answer, at[0], at[1]))
+		_spot("answer_%d" % i, at[0], at[1], "Ответить", _on_answer)
+		_answers.append(spots["answer_%d" % i])
+		i += 1
 	phase = Phase.VOICES
 	_voice_t = VOICES_EVERY - 1.0
-	_busy = false
 
 
 func _throw_skull() -> void:
@@ -152,11 +321,10 @@ func _retry() -> void:
 		return
 	_choice.visible = false
 	Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
-	var p = GameManager.player_ref
-	if is_instance_valid(p):
-		p.global_position = BY_HEARTH
-		p.rotation.y = atan2(BY_HEARTH.x - FIRE_AT.x, BY_HEARTH.z - FIRE_AT.z)
-		var head = p.get("head")
+	if is_instance_valid(_player):
+		_player.global_position = BY_HEARTH
+		_player.rotation.y = atan2(BY_HEARTH.x - FIRE_AT.x, BY_HEARTH.z - FIRE_AT.z)
+		var head = _player.get("head")
 		if head is Node3D:
 			head.rotation.x = -0.35
 	_voice_t = VOICES_EVERY - 3.0
@@ -187,7 +355,7 @@ func _call_voices(delta: float) -> void:
 	if _voice_on:
 		if _voice_line < VOICE_LINES.size() and _voice_t >= float(VOICE_LINES[_voice_line][0]):
 			var l: Array = VOICE_LINES[_voice_line]
-			_say(l[1], l[2], 1.9)
+			_say_as(l[1], l[2], 1.9)
 			_voice_line += 1
 		if _voice_t > 7.0:
 			_voice_on = false
@@ -201,7 +369,7 @@ func _hooves(delta: float) -> void:
 	_hoof_i += 1
 	_hoof_a += 0.13
 	_hoof_t = 3.2 if _hoof_i % 9 == 0 else 0.95
-	_play3d("hoof_ground_%d" % (_hoof_i % 4 + 1), Vector3(cos(_hoof_a) * 4.6, 0.1, sin(_hoof_a) * 4.1), -5.0)
+	_play_at(CUT + "hoof_ground_%d.wav" % (_hoof_i % 4 + 1), -5.0, Vector3(cos(_hoof_a) * 4.6, 0.1, sin(_hoof_a) * 4.1))
 
 
 func _hush() -> void:
@@ -214,52 +382,40 @@ func _hush() -> void:
 
 # ── Мелочи ──
 func _lock(on: bool) -> void:
-	var p = GameManager.player_ref
-	if is_instance_valid(p):
-		p.set("is_in_cutscene", on)
-		p.set("velocity", Vector3.ZERO)
+	if is_instance_valid(_player):
+		_player.set("is_in_cutscene", on)
+		_player.set("velocity", Vector3.ZERO)
 
 
-func _fade(alpha: float, dur: float) -> void:
-	var tw := create_tween()
-	tw.tween_property(_black, "color:a", alpha, dur)
-	await tw.finished
-
-
-func _say(who: String, text: String, hold: float) -> void:
-	_sub.call("say", who, text, hold)
-
-
-func _play3d(id: String, pos: Vector3, db: float, looped: bool = false) -> AudioStreamPlayer3D:
-	var path := SND + id + ".wav"
-	if not ResourceLoader.exists(path):
-		return null
-	var st: AudioStream = load(path)
-	if looped and st is AudioStreamWAV and (st as AudioStreamWAV).loop_mode == AudioStreamWAV.LOOP_DISABLED:
-		var w := st.duplicate() as AudioStreamWAV
+func _fire_loop() -> AudioStreamPlayer3D:
+	var p := AudioStreamPlayer3D.new()
+	var w := (load(CUT + "fire_loop.wav") as AudioStreamWAV).duplicate() as AudioStreamWAV
+	if w.loop_mode == AudioStreamWAV.LOOP_DISABLED:
 		w.loop_mode = AudioStreamWAV.LOOP_FORWARD
 		w.loop_end = int(w.get_length() * w.mix_rate)
-		st = w
-	var p := AudioStreamPlayer3D.new()
-	p.stream = st
-	p.volume_db = db
+	p.stream = w
+	p.volume_db = -8.0
 	p.unit_size = 6.0
 	p.max_distance = 60.0
 	add_child(p)
-	p.position = pos
+	p.position = FIRE_AT
 	p.play()
-	if not looped:
-		p.finished.connect(p.queue_free)
 	return p
 
 
 # ── Постройка ──
-func _spot(action: String, use: Callable, pos: Vector3, size: Vector3) -> Area3D:
-	var s: Area3D = Spot.new()
-	s.setup(action, use, size)
-	add_child(s)
-	s.position = pos
-	return s
+func _wood() -> StandardMaterial3D:
+	return CutsceneKit.tmat("board_weathered.png", Color(0.42, 0.34, 0.27), 1.6)
+
+
+# Три кучки обломков крыши и ставен: сухие, лежат внутри
+func _build_boards() -> void:
+	var wood := _wood()
+	for key: String in BOARDS:
+		var pile := CutsceneKit.node(self, BOARDS[key][0], Vector3(0, BOARDS[key][1], 0), key)
+		for b in [[0.78, 0.13, Vector3(0, 0.0, -0.07), 3.0], [0.66, 0.1, Vector3(0.05, 0.0, 0.09), -7.0], [0.7, 0.11, Vector3(-0.02, 0.036, 0.01), 14.0]]:
+			CutsceneKit.box(pile, Vector3(b[0], 0.032, b[1]), b[2], wood, Vector3(0, b[3], 0))
+		_piles[key] = pile
 
 
 # Снаружи оно: дверной проём закрыт, пока глава не кончится
@@ -279,27 +435,12 @@ func _block_door() -> void:
 
 # Доски в топке, как в кат-сцене Ch5Crane
 func _lay_wood() -> void:
-	var wood := CutsceneKit.tmat("board_weathered.png", Color(0.42, 0.34, 0.27), 1.6)
+	var wood := _wood()
 	for i in 4:
 		CutsceneKit.box(self, Vector3(0.46, 0.05, 0.08), FIRE_AT + Vector3(0.02, 0.02 + i * 0.045, -0.12 + i * 0.08), wood, Vector3(0, 60 + i * 37, 0))
 
 
-func _build_ui() -> void:
-	_voices = AudioStreamPlayer.new()
-	if ResourceLoader.exists(SND + "voices_outside.wav"):
-		_voices.stream = load(SND + "voices_outside.wav")
-	_voices.volume_db = -7.0
-	add_child(_voices)
-	_layer = CanvasLayer.new()
-	_layer.layer = 90
-	add_child(_layer)
-	_sub = preload("res://scripts/Subtitles.gd").new()
-	_layer.add_child(_sub)
-	_black = ColorRect.new()
-	_black.color = Color(0, 0, 0, 0)
-	_black.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_black.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_layer.add_child(_black)
+func _build_choice() -> void:
 	_choice = VBoxContainer.new()
 	_choice.set_anchors_preset(Control.PRESET_CENTER)
 	_choice.grow_horizontal = Control.GROW_DIRECTION_BOTH

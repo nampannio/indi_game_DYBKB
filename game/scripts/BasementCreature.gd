@@ -10,6 +10,7 @@ extends Node
 
 signal opening_finished
 
+const StoryChapter := preload("res://scripts/StoryChapter.gd")
 const ENEMY_SCENE := "res://scenes/Enemy.tscn"
 const CUT := "res://assets/audio/cutscenes/"
 const MONSTER := "res://assets/audio/monster/"
@@ -88,7 +89,7 @@ func begin(player: CharacterBody3D) -> void:
 	GameManager.enemy_ref = enemy
 	enemy.connect("dragged_out", _on_dragged_out, CONNECT_DEFERRED)
 	_park()
-	_build_prompt()
+	_prompt = chapter.call("_make_prompt")
 	chapter.alerted.connect(_on_alert)
 	_start_opening()
 	set_physics_process(true)
@@ -460,30 +461,8 @@ func _play(path: String, db: float) -> void:
 
 # ─── Кнопка «Ответить» ──────────────────────────────────────
 
-func _build_prompt() -> void:
-	_prompt = Label.new()
-	_prompt.add_theme_font_size_override("font_size", 30)
-	_prompt.add_theme_color_override("font_color", Color(0.95, 0.9, 0.82))
-	_prompt.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
-	_prompt.add_theme_constant_override("outline_size", 6)
-	_prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_prompt.anchor_left = 0.0
-	_prompt.anchor_right = 1.0
-	# Выше красной строки про дыхание (0.61–0.68)
-	_prompt.anchor_top = 0.5
-	_prompt.anchor_bottom = 0.5
-	_prompt.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_prompt.visible = false
-	(chapter.get("_layer") as CanvasLayer).add_child(_prompt)
-
-
 func _show_prompt() -> void:
-	_prompt.text = "[Y]  Ответить" if GameManager.is_gamepad else "[Пробел]  Ответить"
-	_prompt.visible = true
-	_prompt.modulate.a = 0.0
-	var tw := create_tween().set_loops(4)
-	tw.tween_property(_prompt, "modulate:a", 1.0, 0.7)
-	tw.tween_property(_prompt, "modulate:a", 0.45, 0.7)
+	chapter.call("_pulse_prompt", _prompt, 4)
 
 
 func _hide_prompt() -> void:
@@ -494,8 +473,6 @@ func _hide_prompt() -> void:
 func _input(event: InputEvent) -> void:
 	if phase != Phase.OPENING_CALL or not _prompt.visible:
 		return
-	var pressed: bool = (event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_SPACE) \
-		or (event is InputEventJoypadButton and event.pressed and event.button_index == JOY_BUTTON_Y)
-	if pressed:
+	if StoryChapter.is_answer(event):
 		get_viewport().set_input_as_handled()
 		answer()

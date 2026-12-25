@@ -356,13 +356,63 @@ func _bottle(pos: Vector3, r: float, h: float, col: Color, cap: Color) -> void:
 # ── Лес: ствол без нижних веток и отцовская метка ──
 
 static var _bark_mat: StandardMaterial3D
-static var _paint_mat: StandardMaterial3D
+static var _paint_mat: ShaderMaterial
 
+# Три мазка кистью: рваные края, следы щетины и подтёки. В цвете вершин лежат
+# место на мазке (r — вокруг ствола, g — вверх) и случайное число метки (b)
+const PAINT_SHADER := """
+shader_type spatial;
+render_mode cull_disabled;
+varying vec3 at;
+float h(vec2 v) { return fract(sin(dot(v, vec2(127.1, 311.7))) * 43758.5453); }
+float n(vec2 v) {
+	vec2 i = floor(v), f = fract(v);
+	f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y);
+}
+void vertex() { at = COLOR.rgb; }
+void fragment() {
+	float x = at.r * 2.0 - 1.0;
+	float up = at.g * 3.4 - 0.35;
+	float seed = floor(at.b * 255.0 + 0.5);
+	float paint = 0.0;
+	for (int k = 0; k < 3; k++) {
+		float id = seed + float(k) * 7.0;
+		float y = up - float(k) - 0.5 - x * (0.2 + 0.08 * h(vec2(id, 3.0))) - 0.05 * sin(x * 3.0 + id);
+		float bristle = n(vec2(x * 2.6 + id, y * 34.0));
+		float wide = 0.2 + 0.07 * n(vec2(x * 2.2 + id, 1.0));
+		float ends = 1.0 - smoothstep(0.62, 0.95, abs(x + 0.08 * (h(vec2(id, 9.0)) - 0.5)) + 0.26 * (n(vec2(y * 13.0, id)) - 0.5));
+		float body = 1.0 - smoothstep(wide * 0.72, wide, abs(y) + 0.07 * (bristle - 0.5));
+		float dry = smoothstep(0.1, 0.5, bristle + 0.85 * (1.0 - abs(x)) - 0.08);
+		float cell = floor(x * 8.0 + id);
+		float len = 0.22 + 0.5 * h(vec2(cell, id));
+		float drop = step(0.62, h(vec2(cell, id + 5.0))) * step(abs(fract(x * 8.0 + id) - 0.5), 0.2 - 0.12 * clamp(-y / len, 0.0, 1.0)) * step(-len, y) * step(y, 0.0);
+		paint = max(paint, max(body * dry, drop) * ends);
+	}
+	ALBEDO = vec3(0.7, 0.71, 0.66) * (0.78 + 0.3 * n(vec2(x * 7.0, up * 30.0)));
+	EMISSION = vec3(0.075, 0.085, 0.09);
+	ROUGHNESS = 0.8;
+	SPECULAR = 0.2;
+	ALPHA = paint;
+	ALPHA_SCISSOR_THRESHOLD = 0.42;
+}
+"""
+
+# Кора: тот же камень, что у елей, но вытянутый вдоль ствола — получаются трещины
 static func bark_mat() -> StandardMaterial3D:
 	if _bark_mat == null:
-		_bark_mat = CutsceneKit.tmat("board_weathered.png", Color.WHITE, 0.9, 0.98).duplicate()
+		_bark_mat = StandardMaterial3D.new()
+		_bark_mat.albedo_texture = NatureKit._tex("rock_tile.png")
+		_bark_mat.normal_enabled = true
+		_bark_mat.normal_texture = NatureKit._tex("rock_tile_n.png")
+		_bark_mat.normal_scale = 1.5
+		_bark_mat.uv1_triplanar = true
+		_bark_mat.uv1_scale = Vector3(2.6, 0.42, 2.6)
+		_bark_mat.albedo_color = Color(1.5, 1.4, 1.3)
 		_bark_mat.vertex_color_use_as_albedo = true
 		_bark_mat.vertex_color_is_srgb = true
+		_bark_mat.roughness = 1.0
+		_bark_mat.metallic_specular = 0.15
 	return _bark_mat
 
 
@@ -393,32 +443,27 @@ func _trunk_r(r: float, tall: float, y: float) -> float:
 # Краска чуть светится, иначе ночью в тумане её не найти.
 func _white_blaze(tree: Vector3, face: Vector3, r: float, tall: float) -> void:
 	if _paint_mat == null:
-		_paint_mat = StandardMaterial3D.new()
-		_paint_mat.vertex_color_use_as_albedo = true
-		_paint_mat.vertex_color_is_srgb = true
-		_paint_mat.roughness = 0.75
-		_paint_mat.emission_enabled = true
-		_paint_mat.emission = Color(0.8, 0.86, 0.9)
-		_paint_mat.emission_energy_multiplier = 0.1
+		_paint_mat = ShaderMaterial.new()
+		_paint_mat.shader = Shader.new()
+		_paint_mat.shader.code = PAINT_SHADER
 	_base = _xf(tree, Vector3(0, rad_to_deg(atan2(face.x, face.z)), 0))
-	var paint := Color(0.86, 0.87, 0.82)
-	for k in range(3):
-		var y := 1.3 + float(k) * 0.19
-		var on_bark := _trunk_r(r, tall, y) * 0.99
-		var reach := _rng.randf_range(0.6, 0.78)                 # на сколько мазок огибает ствол
-		var slope := _rng.randf_range(0.3, 0.42)
-		var line := []
-		for s in range(9):
-			var a := lerpf(-reach, reach, float(s) / 8.0)
-			line.append(Vector3(sin(a) * on_bark, y + a * on_bark * slope, cos(a) * on_bark))
-		var brush := func(t: float) -> float:
-			return 0.034 * pow(sin(PI * clampf(t * 0.94 + 0.05, 0.0, 1.0)), 0.4) * (0.94 + 0.06 * sin(t * 23.0 + float(k)))
-		_tube(line, brush, paint.darkened(0.03 * float(k)), 6, 0.26, Vector3.UP)
-		# Подтёки с нижнего края
-		for s in range(2):
-			var a := _rng.randf_range(-reach * 0.7, reach * 0.7)
-			var top := Vector3(sin(a) * (on_bark + 0.004), y + a * on_bark * slope - 0.024, cos(a) * (on_bark + 0.004))
-			_pipe(top, top + Vector3(0, -_rng.randf_range(0.03, 0.085), 0), 0.0045, paint.darkened(0.08))
+	var seed_v := _rng.randf()
+	var grid := []
+	var cols := []
+	for j in range(7):
+		var v := float(j) / 6.0
+		var y := lerpf(1.1, 1.8, v)
+		var on_bark := _trunk_r(r, tall, y) * 1.035 + 0.003
+		var ring := PackedVector3Array()
+		var row := PackedColorArray()
+		for i in range(15):
+			var u := float(i) / 14.0
+			var a := lerpf(-1.05, 1.05, u)
+			ring.append(Vector3(sin(a) * on_bark, y, cos(a) * on_bark))
+			row.append(Color(u, v, seed_v))
+		grid.append(ring)
+		cols.append(row)
+	_emit_grid(grid, cols, false, false, Transform3D.IDENTITY)
 	_flush(_paint_mat)
 
 

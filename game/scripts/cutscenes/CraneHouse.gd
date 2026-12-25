@@ -140,7 +140,7 @@ static func build(root: Node3D, _broken_window: bool = false) -> Dictionary:
 		s.position = WIN_L + Vector3(side * 0.53, 0, 0.2)
 		shutters.append(s)
 	out["shutters"] = shutters
-	# Надпись Сэма на пыльном столе (появляется по буквам)
+	# Надпись Сэма на пыльном столе (появляется штрих за штрихом)
 	out["writing"] = dust_writing(root)
 	# Пепел в топке — часть очага Досыма; узел оставлен, чтобы старые кат-сцены могли его «прятать»
 	var ash := Node3D.new()
@@ -152,14 +152,50 @@ static func build(root: Node3D, _broken_window: bool = false) -> Dictionary:
 	return out
 
 
-# Надпись Сэма на пыльном столе. Пальцем по пыли: следы темнее пыльной столешницы Досыма
-static func dust_writing(root: Node3D) -> Label3D:
-	var writing := CutsceneKit.text3d(root, "", Vector3(-0.32, TABLE_Y + 0.006, -0.2), Vector3(-90, 0, 0), 0.0011, Color(0.17, 0.14, 0.11), 64)
-	writing.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	writing.autowrap_mode = TextServer.AUTOWRAP_OFF
-	writing.shaded = false
-	writing.modulate = Color(0.07, 0.06, 0.045, 0.95)
-	return writing
+# Надпись Сэма на пыльном столе. В картинке dust_words.png красный канал хранит, когда
+# проведён штрих (по буквам SAM_WORDS), зелёный — след пальца, синий — валик пыли у края.
+# progress 0…1 показывает надпись так, как её пишут
+const DUST_SHADER := """
+shader_type spatial;
+uniform sampler2D words : filter_linear_mipmap, repeat_disable;
+uniform float progress : hint_range(0.0, 1.0) = 1.0;
+void fragment() {
+	vec3 w = texture(words, UV).rgb;
+	float shown = step(w.r, progress - 0.002);
+	ALBEDO = mix(vec3(0.3, 0.28, 0.25), vec3(0.012, 0.008, 0.005), smoothstep(0.05, 0.35, w.g));
+	ROUGHNESS = 1.0;
+	SPECULAR = 0.0;
+	ALPHA = max(smoothstep(0.0, 0.7, w.g), w.b * 0.3) * shown;
+}
+"""
+
+
+static func dust_writing(root: Node3D, progress := 0.0) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = Shader.new()
+	m.shader.code = DUST_SHADER
+	m.set_shader_parameter("words", load("res://assets/textures/house/dust_words.png"))
+	m.set_shader_parameter("progress", progress)
+	CutsceneKit.quad(root, Vector2(0.66, 0.308), Vector3(-0.02, TABLE_Y + 0.006, -0.17), m, Vector3(-90, 0, 0)).name = "DustWords"
+	return m
+
+
+# Ремень из оленьей кожи: два витка вокруг запястья и подлокотника, конец свисает
+static func _strap(root: Node3D, at: Vector3, side: float) -> Node3D:
+	var strap := CutsceneKit.node(root, at)
+	var leather := CutsceneKit.mat(Color(0.2, 0.125, 0.075), 0.7)
+	var loop := TorusMesh.new()
+	loop.inner_radius = 0.041
+	loop.outer_radius = 0.049
+	loop.rings = 20
+	loop.ring_segments = 6
+	for t in [[-0.012, 6.0], [0.014, -9.0]]:
+		var turn := CutsceneKit.mesh_node(strap, loop, Vector3(0, -0.008, t[0]), leather, Vector3(90.0, t[1], 0))
+		turn.scale = Vector3(1.0, 1.9, 0.86)
+	CutsceneKit.box(strap, Vector3(0.02, 0.022, 0.03), Vector3(0.045 * side, -0.004, 0.0), leather)
+	CutsceneKit.box(strap, Vector3(0.004, 0.12, 0.016), Vector3(0.05 * side, -0.07, 0.006), leather, Vector3(4, 0, -7.0 * side))
+	CutsceneKit.box(strap, Vector3(0.004, 0.08, 0.014), Vector3(0.049 * side, -0.05, -0.012), leather, Vector3(-9, 0, -3.0 * side))
+	return strap
 
 
 # Сэм на стуле «Старший», руки привязаны ремнями из оленьей кожи. Один и тот же Сэм
@@ -169,12 +205,9 @@ static func sam_tied(root: Node3D) -> Dictionary:
 	root.add_child(sam)
 	sam.position = ELDER + Vector3(0, 0, -0.04)
 	CutsceneCast.pose(sam, CutsceneCast.sit_tied())
-	var leather := CutsceneKit.mat(Color(0.3, 0.2, 0.13), 0.8)
 	var straps := []
 	for s in [-1.0, 1.0]:
-		var st := CutsceneKit.box(root, Vector3(0.09, 0.05, 0.07), ELDER + Vector3(0.21 * s, 0.5, 0.05), leather)
-		CutsceneKit.box(st, Vector3(0.02, 0.18, 0.02), Vector3(0, -0.11, 0), leather)
-		straps.append(st)
+		straps.append(_strap(root, ELDER + Vector3(0.21 * s, 0.5, 0.05), s))
 	return {"sam": sam, "straps": straps}
 
 

@@ -10,6 +10,34 @@ const SPRUCE_TINT_REF := Color(0.12, 0.30, 0.14)
 const NEAR_END := 27.0
 const FAR_END := 120.0
 
+# Лесная подстилка: два слоя одной текстуры под разным углом, чтобы плитка не повторялась
+# на глазах, и крупные пятна мха и сырой земли поверх
+const FLOOR_SHADER := """
+shader_type spatial;
+uniform sampler2D litter : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
+uniform sampler2D litter_wide : source_color, repeat_enable, filter_linear_mipmap;
+uniform sampler2D litter_n : hint_normal, repeat_enable, filter_linear_mipmap;
+uniform vec3 tint = vec3(1.0);
+uniform float tile = 0.4;
+varying vec2 at;
+void vertex() { at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xz; }
+void fragment() {
+	vec2 turned = mat2(vec2(0.82, 0.57), vec2(-0.57, 0.82)) * at;
+	vec3 wide = texture(litter_wide, at * 0.019 + 0.3).rgb;
+	vec3 patchy = texture(litter_wide, turned * 0.061).rgb;
+	float layer = smoothstep(0.014, 0.03, patchy.r);
+	vec3 c = mix(texture(litter, at * tile).rgb, texture(litter, turned * tile * 0.77).rgb, layer);
+	c *= 0.55 + 0.75 * smoothstep(0.012, 0.036, wide.r);
+	float moss = smoothstep(-0.002, 0.007, wide.g - wide.r * 0.62) * smoothstep(0.012, 0.022, patchy.g);
+	c = mix(c, vec3(0.6, 1.0, 0.42) * dot(c, vec3(0.5, 0.45, 0.05)) * 1.25, moss * 0.75);
+	ALBEDO = c * tint;
+	NORMAL_MAP = texture(litter_n, at * tile).rgb;
+	NORMAL_MAP_DEPTH = mix(1.1, 0.25, layer);
+	ROUGHNESS = 0.96;
+	SPECULAR = 0.12;
+}
+"""
+
 static var _meshes: Dictionary = {}
 static var _mats: Dictionary = {}
 static var _counter: int = 0
@@ -154,6 +182,21 @@ static func _spruce_far_mat(tint: Color) -> StandardMaterial3D:
 	return m
 
 
+static func floor_mat(tint: Color = Color.WHITE, tile := 0.4) -> ShaderMaterial:
+	var key := "floor|%s|%.2f" % [tint.to_html(), tile]
+	if not _mats.has(key):
+		var m := ShaderMaterial.new()
+		m.shader = Shader.new()
+		m.shader.code = FLOOR_SHADER
+		m.set_shader_parameter("litter", TextureHelper.get_texture("res://assets/textures/house/forest_floor.png"))
+		m.set_shader_parameter("litter_wide", TextureHelper.get_texture("res://assets/textures/house/forest_floor.png"))
+		m.set_shader_parameter("litter_n", TextureHelper.get_texture("res://assets/textures/surface/forest_floor_n.png"))
+		m.set_shader_parameter("tint", Vector3(tint.r, tint.g, tint.b))
+		m.set_shader_parameter("tile", tile)
+		_mats[key] = m
+	return _mats[key]
+
+
 static func _bark_mat() -> StandardMaterial3D:
 	if _mats.has("bark"):
 		return _mats["bark"]
@@ -161,8 +204,12 @@ static func _bark_mat() -> StandardMaterial3D:
 	m.albedo_texture = _tex("rock_tile.png")
 	m.normal_enabled = true
 	m.normal_texture = _tex("rock_tile_n.png")
-	m.albedo_color = Color(0.25, 0.165, 0.105)
+	m.normal_scale = 1.4
+	m.albedo_color = Color(0.2, 0.145, 0.1)
 	m.roughness = 1.0
+	# Кора не блестит, и рисунок не тянется по стволу полосами
+	m.metallic_specular = 0.1
+	m.uv1_scale = Vector3(1.0, 3.0, 1.0)
 	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	_mats["bark"] = m
 	return m
@@ -519,6 +566,58 @@ static func _bush_mesh(variant: int) -> ArrayMesh:
 		_mats["bush"] = m
 	g.commit(mesh, m)
 	_meshes[key] = mesh
+	return mesh
+
+
+# Мелкая зелень участками по 16 м. Дальность видимости считается от середины участка:
+# одним куском на всю тропу трава была видна только в её середине
+static func add_patches(parent: Node3D, mesh: Mesh, xforms: Array[Transform3D], range_end: float, cell := 16.0) -> void:
+	var cells := {}
+	for xf in xforms:
+		var key := Vector2i(int(floor(xf.origin.x / cell)), int(floor(xf.origin.z / cell)))
+		if not cells.has(key):
+			cells[key] = [] as Array[Transform3D]
+		(cells[key] as Array[Transform3D]).append(xf)
+	for key: Vector2i in cells:
+		var mm := _multimesh_of(mesh, cells[key])
+		mm.visibility_range_end = range_end + (cell * 0.5 if cells.size() > 1 else 0.0)
+		mm.visibility_range_end_margin = 3.0
+		mm.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED
+		parent.add_child(mm)
+
+
+# Папоротник: девять перистых листьев дугой от корня
+static func fern_mesh() -> ArrayMesh:
+	if _meshes.has("fern"):
+		return _meshes["fern"]
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 911
+	var g := Geo.new()
+	for i in range(9):
+		var ang := TAU * (float(i) + rng.randf_range(-0.25, 0.25)) / 9.0
+		var dir := Vector3(cos(ang), 0.0, sin(ang))
+		var side := Vector3(-dir.z, 0.0, dir.x)
+		var ln := rng.randf_range(0.48, 0.72)
+		var lift := rng.randf_range(0.3, 0.46)
+		var tone := rng.randf_range(0.8, 1.15)
+		var prev := []
+		for j in range(5):
+			var s := float(j) / 4.0
+			var c := dir * (0.03 + ln * s) + Vector3.UP * (0.02 + lift * sin(s * 2.35))
+			var wd := 0.17 * sin(minf(s * 1.25 + 0.28, 1.0) * PI * 0.5) * (1.0 - 0.35 * s)
+			var nor := (Vector3.UP * 0.9 + dir * 0.4 * s).normalized()
+			var col := Color(0.62, 0.78, 0.5) * (tone * lerpf(0.5, 1.1, s))
+			var row := [[c - side * wd, Vector2(0.06, 1.0 - s * 0.94)], [c + side * wd, Vector2(0.94, 1.0 - s * 0.94)]]
+			if j > 0:
+				for q in [[prev[0], prev[1], row[1]], [prev[0], row[1], row[0]]]:
+					for v in q:
+						g.vert(v[0], nor, col, v[1])
+			prev = row
+	var m: StandardMaterial3D = _spruce_mat(SPRUCE_TINT_REF).duplicate()
+	m.alpha_scissor_threshold = 0.3
+	var mesh := ArrayMesh.new()
+	g.commit(mesh, m)
+	_meshes["fern"] = mesh
 	return mesh
 
 

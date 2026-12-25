@@ -962,8 +962,8 @@ func _build_ui() -> void:
 	_prompt_box.add_theme_stylebox_override("panel", sb)
 	_prompt_box.anchor_left = 0.35
 	_prompt_box.anchor_right = 0.65
-	_prompt_box.anchor_top = 0.56
-	_prompt_box.anchor_bottom = 0.64
+	_prompt_box.anchor_top = 0.76
+	_prompt_box.anchor_bottom = 0.84
 	_prompt_label = _label("", 26, Color(0.98, 0.9, 0.86), 4)
 	_prompt_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_prompt_box.add_child(_prompt_label)

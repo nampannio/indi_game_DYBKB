@@ -61,7 +61,6 @@ static func crane() -> PlayerModel:
 	hair(m, Color(0.62, 0.6, 0.56))
 	brows(m, Color(0.5, 0.49, 0.47))
 	rags(m)
-	eyes(m, "empty")
 	return m
 
 
@@ -192,7 +191,8 @@ static func _head_attach(m: PlayerModel, nm: String) -> BoneAttachment3D:
 	return ba
 
 
-# "empty" — мутные белёсые; "black" — чёрные провалы с отблеском; "none" — убрать
+# "empty" — мутные белёсые; "black" — чёрные провалы с отблеском; "none" — убрать.
+# Без них видны нарисованные глаза модели: у Крейна без шкуры они снова человеческие
 static func eyes(m: PlayerModel, kind: String) -> void:
 	var old := m.skeleton.get_node_or_null("Eyes")
 	if old:
@@ -293,11 +293,12 @@ static func brows(m: PlayerModel, col: Color) -> void:
 	var tufts := []
 	for s in [-1.0, 1.0]:
 		for k in 14:
-			var x: float = float(s) * (0.012 + k * 0.0034)
-			tufts.append([Vector3(x, EYE_OFS.y + 0.024 + k * 0.0005, EYE_OFS.z + 0.006 - k * 0.0011), Vector3(s * 0.9, 0.12, 0.25), 0.016, 0.004])
-		for k in 22:
-			var x: float = float(s) * (0.003 + k * 0.0019)
-			tufts.append([Vector3(x, EYE_OFS.y - 0.05, EYE_OFS.z + 0.013 - k * 0.0012), Vector3(s * 0.35, -1.0, 0.25), 0.034, 0.0038])
+			var x: float = float(s) * (0.012 + k * 0.0024)
+			tufts.append([Vector3(x, EYE_OFS.y + 0.024 + k * 0.0005, EYE_OFS.z + 0.006 - k * 0.0011), Vector3(s * 0.6, -0.25, 0.35), 0.014, 0.004])
+		# Усы: много тонких волосков, иначе они похожи на гребёнку
+		for k in 70:
+			var x: float = float(s) * (0.002 + rng.randf() * 0.04)
+			tufts.append([Vector3(x, EYE_OFS.y - 0.05 + rng.randf_range(-0.004, 0.004), EYE_OFS.z + 0.013 - absf(x) * 0.62), Vector3(s * rng.randf_range(0.2, 0.6), -1.0, 0.22), 0.027, 0.0015])
 	for tf in tufts:
 		var p: Vector3 = tf[0]
 		var dir: Vector3 = (tf[1] as Vector3).normalized()
@@ -386,7 +387,7 @@ static func hair(m: PlayerModel, col: Color) -> void:
 	var radii := Vector3(0.093, 0.155, 0.12)
 	var made := 0
 	var tries := 0
-	while made < 70 and tries < 400:
+	while made < 110 and tries < 700:
 		tries += 1
 		var theta := rng.randf() * TAU
 		var elev := asin(rng.randf_range(-0.1, 1.0))
@@ -395,7 +396,7 @@ static func hair(m: PlayerModel, col: Color) -> void:
 		if front > 0.35 and elev < 0.95:
 			continue
 		var unit := Vector3(sin(theta) * cos(elev), sin(elev), cos(theta) * cos(elev))
-		var root := centre + unit * radii
+		var root := centre + unit * radii * (1.0 + 0.1 * smoothstep(0.0, 0.7, unit.z))
 		var base_c := col * rng.randf_range(0.8, 1.12)
 		var l := rng.randf_range(0.24, 0.38)
 		for j in 6:
@@ -404,33 +405,44 @@ static func hair(m: PlayerModel, col: Color) -> void:
 			c.a = 1.0
 			_drape(st, p, centre, radii, l * rng.randf_range(0.8, 1.1), rng.randf_range(0.0028, 0.005), c, c.darkened(0.3), rng)
 		made += 1
+	# Надо лбом пряди зачёсаны назад: без них гладкая причёска модели похожа на шлем
+	for i in 420:
+		var theta := rng.randf_range(-1.35, 1.35)
+		var elev := rng.randf_range(0.42 + 0.12 * absf(theta), 1.25)
+		var unit := Vector3(sin(theta) * cos(elev), sin(elev), cos(theta) * cos(elev))
+		var p := centre + unit * radii * (1.03 + 0.12 * smoothstep(0.0, 0.7, unit.z))
+		var c := col * (rng.randf_range(0.28, 0.6) if i % 3 == 0 else rng.randf_range(0.7, 1.05))
+		c.a = 1.0
+		_comb(st, p, centre, radii, rng.randf_range(0.07, 0.15), rng.randf_range(0.0011, 0.0024), c, rng)
 	var mi := MeshInstance3D.new()
 	mi.mesh = st.commit()
 	mi.material_override = _hair_mat()
 	ba.add_child(mi)
-	# Шапка волос на макушке: зачёсанные назад пряди поверх черепа, лоб открыт
-	var cap := MeshInstance3D.new()
-	var sm := SphereMesh.new()
-	sm.is_hemisphere = true
-	sm.radius = 1.0
-	sm.height = 1.0
-	sm.radial_segments = 28
-	sm.rings = 10
-	cap.mesh = sm
-	var cm := StandardMaterial3D.new()
-	cm.albedo_color = col * 1.12
-	cm.albedo_texture = TextureHelper.get_texture(TextureHelper.SURFACE + "wood.png")
-	cm.normal_enabled = true
-	cm.normal_texture = TextureHelper.get_texture(TextureHelper.SURFACE + "wood_n.png")
-	cm.normal_scale = 1.6
-	cm.uv1_scale = Vector3(10.0, 0.6, 1.0)
-	cm.roughness = 0.6
-	cm.metallic_specular = 0.35
-	cap.material_override = cm
-	cap.scale = radii * 1.03
-	cap.position = centre + Vector3(0.0, -0.01, -0.014)
-	cap.rotation_degrees = Vector3(-24.0, 0.0, 0.0)
-	ba.add_child(cap)
+
+
+# Волосок, прижатый к голове: от лба вверх и назад по черепу
+static func _comb(st: SurfaceTool, root: Vector3, centre: Vector3, radii: Vector3, length: float, width: float, col: Color, rng: RandomNumberGenerator) -> void:
+	var steps := 6
+	var p := root
+	var lift := ((root - centre) / radii).length()
+	var sway := rng.randf_range(-0.35, 0.35)
+	for s in steps:
+		var out := ((p - centre) / radii).normalized()
+		var back := Vector3(out.x * 0.35 + sway * 0.3, 0.55, -1.0)
+		var d := (back - out * back.dot(out)).normalized()
+		var q := p + d * (length / steps)
+		q = centre + ((q - centre) / radii).normalized() * lerpf(lift, 1.04, float(s + 1) / steps) * radii
+		var side := d.cross(out).normalized()
+		var w0 := width * (0.35 + 0.65 * minf(1.0, float(s) * 0.8))
+		var w1 := width * (1.0 - 0.75 * float(s + 1) / steps)
+		for v in [p - side * w0, p + side * w0, q + side * w1, p - side * w0, q + side * w1, q - side * w1]:
+			st.set_color(col)
+			st.set_normal(out)
+			st.add_vertex(v)
+		p = q
+
+
+const HAIR_LEAN := 0.3
 
 
 # Прядь, которая сначала ложится по голове назад и вниз, а потом свисает
@@ -438,14 +450,31 @@ static func _drape(st: SurfaceTool, root: Vector3, centre: Vector3, radii: Vecto
 	var steps := 9
 	var p := root
 	var away := ((root - centre) / radii).normalized()
-	var d := (Vector3(away.x * 0.4, -0.6, -0.7) + Vector3(rng.randf_range(-0.15, 0.15), 0, 0)).normalized()
+	# «Вниз» в осях головы: Крейн стоит на коленях, голова наклонена вперёд примерно на 21°
+	var down := Vector3(0.0, -cos(HAIR_LEAN), sin(HAIR_LEAN))
+	# Сначала прядь лежит по черепу (касательная к нему), с макушки уходит назад
+	var d := (down - away * down.dot(away) + Vector3(rng.randf_range(-0.12, 0.12), 0.0, -0.5 * maxf(0.0, away.y))).normalized()
 	for s in steps:
+		# Спереди прядь зачёсана назад: пока она перед ушами, её тянет к затылку
+		if p.z > 0.0 and p.y > 0.1:
+			d = (d * 0.4 + Vector3(away.x * 0.5, 0.1, -1.0)).normalized()
 		var q := p + d * (length / steps)
 		# Не проваливаться внутрь головы: выталкиваем точку на поверхность
 		var local := (q - centre) / (radii * 1.04)
 		if local.length() < 1.0:
 			q = centre + local.normalized() * radii * 1.04
-		d = (d + Vector3(rng.randf_range(-0.06, 0.06), -0.35, -0.05)).normalized()
+		# Перед лицом волосы не висят: ниже лба прядь не выходит вперёд ушей
+		if q.y < 0.14 and q.z > 0.03:
+			q.z = 0.03
+			q.x = signf(q.x if absf(q.x) > 0.001 else away.x) * maxf(absf(q.x), 0.094)
+		# Ниже головы — шея, ещё ниже — плечи: пряди ложатся на них, а не проходят насквозь
+		if q.y < 0.0:
+			var axis := Vector2(q.x, q.z + 0.02)
+			var keep := lerpf(0.07, 0.15, smoothstep(-0.06, -0.17, q.y))
+			if axis.length() < keep:
+				axis = axis.normalized() * keep if axis.length() > 0.001 else Vector2(0.0, -keep)
+				q = Vector3(axis.x, q.y, axis.y - 0.02)
+		d = (d * 0.55 + down + Vector3(rng.randf_range(-0.06, 0.06), 0.0, 0.0)).normalized()
 		var out := ((p - centre) / radii).normalized()
 		var side := d.cross(out).normalized()
 		if side.length_squared() < 0.01:
