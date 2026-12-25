@@ -105,10 +105,12 @@ func _start() -> void:
 	p = GameManager.player_ref
 	check(p.global_position.y > -1.0, "Игрок вылез во двор (y=%.1f)" % p.global_position.y)
 
-	# 6. Череп взят → «Это… моё» → лес, глава 4
+	# 6. Череп взят → «Это… моё» → бегство из дома → лес, глава 4
 	var ch3: Node = scene().get_node("HouseChapter3")
 	ch3.call("_on_skull")
-	check(await until(func(): return in_main("CraneHouseSam"), "лес"), "Череп: кат-сцена «Это… моё», потом лес главы 4")
+	check(await until(func(): return ch3.escape != null and not ch3._busy, "бегство"), "Череп: кат-сцена «Это… моё», потом бегство")
+	ch3.escape.call("_on_fence")
+	check(await until(func(): return in_main("CraneHouseSam"), "лес"), "Ограда: титр главы 3, потом лес главы 4")
 	check(GameManager.active_map_path.ends_with("Лесная_тропа.json"), "Карта «Лесная тропа»")
 	check(await player_free(), "Глава 4: игрок свободен")
 

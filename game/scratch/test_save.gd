@@ -6,7 +6,7 @@ const SAVE := preload("res://scripts/SaveGame.gd")
 const MENU := "res://scenes/Menu.tscn"
 const WHERE := {
 	"flat": "PrologueApartment", "street": "StreetCar", "ch1": "HighwayChapter",
-	"ch2": "BasementChapter", "ch3": "HouseChapter3", "ch4": "CraneHouseSam", "finale": "FinaleStation",
+	"ch2": "BasementChapter", "ch3": "HouseChapter3", "ch3b": "HouseChapter3", "ch4": "CraneHouseSam", "finale": "FinaleStation",
 }
 var failures := 0
 
@@ -64,7 +64,10 @@ func menu() -> Node:
 func started(id: String) -> bool:
 	if node(WHERE[id]) == null or not is_instance_valid(GameManager.player_ref):
 		return false
-	return id == "ch3" or node("HouseChapter3") == null
+	var house := node("HouseChapter3")
+	if id == "ch3b":
+		return house.escape != null      # не просто дом, а сразу бегство из комнаты отца
+	return house == null or (id == "ch3" and house.escape == null)
 
 
 func _start() -> void:
@@ -96,6 +99,12 @@ func _start() -> void:
 			check(node("HouseChapter3").creature != null and node("HouseChapter3").creature.enemy.visible, "ch3: существо в доме")
 			check(node("HighwayChapter")._black.color.a < 0.05, "ch3: экран не чёрный")
 			check(GameManager.player_ref.get("flashlight_on") == true, "ch3: светит телефон")
+		if id == "ch3b":
+			await until(func(): return GameManager.player_ref.get("is_in_cutscene") != true)
+			await wait(1.0)
+			var at: Vector3 = GameManager.player_ref.global_position
+			check(at.distance_to(node("HouseChapter3").escape.ROOM_START) < 0.6, "ch3b: Итан в комнате отца %s" % at)
+			check(node("HouseChapter3")._black.color.a < 0.05 and node("HighwayChapter")._black.color.a < 0.05, "ch3b: экран не чёрный")
 	SAVE.clear()
 	check(SAVE.saved() == "", "После концовки сохранения нет")
 	print("ИТОГ: ошибок %d" % failures)

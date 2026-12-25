@@ -4,7 +4,8 @@ extends Node3D
 # ══════════════════════════════════════════════════════════════════════════════
 #  PlayerHands.gd — Реалистичные 3D руки от первого лица (FPS Viewmodel)
 #  • Левая рука: держит фонарик, если его достали из рюкзака; убранный фонарик
-#    уезжает вниз за край экрана (set_flashlight_out).
+#    уезжает вниз за край экрана (set_flashlight_out). С главы 3 вместо него
+#    телефон со включённой вспышкой (set_light_kind).
 #  • Правая рука: держит выбранный предмет из рюкзака (бутылка, лом, ключ и др.).
 #  • Если правая рука пуста — она аккуратно опущена за пределы экрана.
 #  • Анатомическая форма кистей: перчатка, ладонь, большой палец и 4 пальца хвата.
@@ -22,6 +23,20 @@ var left_spot_light: SpotLight3D = null
 var left_spill_light: SpotLight3D = null
 var _hotspot_energy := 4.5
 var _spill_energy := 1.4
+var _torch_pivot: Node3D = null      # фонарик в кулаке
+var _phone_pivot: Node3D = null      # телефон экраном к лицу, вспышкой вперёд
+var _light_root: Node3D = null       # откуда идёт свет: головка фонарика или вспышка
+var _light_is_phone := false
+var _phone_view: SubViewport = null
+var _phone_time: Label = null
+var _phone_tick := 0.0
+# Вспышка телефона холоднее и шире фонарика, но достаёт ближе
+const TORCH := {"at": Vector3(0.0, 0.0, -0.05), "rot": Vector3(4.0, -2.0, -6.0), "color": Color(0.98, 0.95, 0.88),
+	"range": 42.0, "angle": 36.0, "fall": 1.0, "hot": 6.5, "hot_high": 7.2,
+	"wide_range": 24.0, "wide_angle": 68.0, "wide": 2.4, "wide_high": 2.8}
+const PHONE := {"at": Vector3(0.02, 0.085, 0.05), "rot": Vector3(1.0, -3.0, 0.0), "color": Color(0.84, 0.92, 1.0),
+	"range": 27.0, "angle": 46.0, "fall": 0.8, "hot": 8.0, "hot_high": 9.0,
+	"wide_range": 17.0, "wide_angle": 80.0, "wide": 3.8, "wide_high": 4.4}
 var left_base_pos: Vector3 = Vector3(-0.2, -0.2, -0.34)
 var left_lower_root: Node3D = null   # опускает руку с фонариком целиком, когда его убирают
 var _left_lower: float = 0.0         # 0 — фонарик в руке, 1 — убран в рюкзак
@@ -58,6 +73,8 @@ var _click_tilt := 0.0   # щелчок кнопкой фонарика, гра�
 func _ready() -> void:
 	_build_left_hand_flashlight()
 	_build_right_hand_item_holder()
+	if GameManager:
+		set_light_kind(GameManager.light_is_phone)
 
 	if GameManager:
 		GameManager.active_item_changed.connect(_on_active_item_changed)
@@ -81,6 +98,11 @@ func _init_initial_item() -> void:
 func _process(delta: float) -> void:
 	bob_time += delta
 	var dt := minf(delta, 0.05)
+	if _light_is_phone:
+		_phone_tick -= delta
+		if _phone_tick <= 0.0:
+			_phone_tick = 5.0
+			_refresh_phone_screen()
 
 	# ── Состояние игрока ──
 	var speed := 0.0
@@ -278,6 +300,12 @@ func _build_left_hand_flashlight() -> void:
 	fl_pivot.position = Vector3(0.0, 0.0, -0.05)
 	fl_pivot.rotation_degrees = Vector3(4.0, -2.0, -6.0)
 	left_arm_root.add_child(fl_pivot)
+	_torch_pivot = fl_pivot
+	_light_root = Node3D.new()
+	_light_root.name = "LightRoot"
+	_light_root.position = fl_pivot.position
+	_light_root.rotation = fl_pivot.rotation
+	left_arm_root.add_child(_light_root)
 
 	_build_flashlight_body(fl_pivot)
 	_build_left_hand_grip(fl_pivot)
@@ -313,7 +341,7 @@ func _build_left_hand_flashlight() -> void:
 	if "light_volumetric_fog_energy" in left_spot_light:
 		left_spot_light.light_volumetric_fog_energy = 1.8
 	left_spot_light.position = Vector3(0, 0, -0.14)
-	fl_pivot.add_child(left_spot_light)
+	_light_root.add_child(left_spot_light)
 
 	# 2. Широкий рассеянный ореол фонарика (Spill light — освещает пол и стены по бокам)
 	left_spill_light = SpotLight3D.new()
@@ -325,7 +353,35 @@ func _build_left_hand_flashlight() -> void:
 	left_spill_light.light_energy = 1.4
 	left_spill_light.shadow_enabled = false
 	left_spill_light.position = Vector3(0, 0, -0.14)
-	fl_pivot.add_child(left_spill_light)
+	_light_root.add_child(left_spill_light)
+
+
+# Что светит в левой руке: металлический фонарик или вспышка телефона
+func set_light_kind(phone: bool) -> void:
+	_light_is_phone = phone
+	if phone and _phone_pivot == null:
+		_build_left_hand_phone()
+	_torch_pivot.visible = not phone
+	if _phone_pivot:
+		_phone_pivot.visible = phone
+	var k: Dictionary = PHONE if phone else TORCH
+	_light_root.position = k.at
+	_light_root.rotation_degrees = k.rot
+	left_spot_light.light_color = k.color
+	left_spot_light.spot_range = k.range
+	left_spot_light.spot_angle = k.angle
+	left_spot_light.spot_angle_attenuation = k.fall
+	left_spill_light.light_color = k.color if phone else Color(0.90, 0.92, 0.98)
+	left_spill_light.spot_range = k.wide_range
+	left_spill_light.spot_angle = k.wide_angle
+	_on_graphics_quality_changed(GameManager.graphics_quality if GameManager else "ultra")
+
+
+# Разбитый фонарик из руки пропадает вместе с кистью
+func show_light_model(on: bool) -> void:
+	_torch_pivot.visible = on and not _light_is_phone
+	if _phone_pivot:
+		_phone_pivot.visible = on and _light_is_phone
 
 # ── Фонарик: металлический корпус с насечкой, хвостовик с кнопкой, расширенная головка ──
 func _hand_mat(col: Color, rough: float, metal: float = 0.0) -> StandardMaterial3D:
@@ -372,6 +428,160 @@ func _build_flashlight_body(fl_pivot: Node3D) -> void:
 	# Рёбра охлаждения на головке
 	for i in range(3):
 		_cyl_z(fl_pivot, 0.0262, 0.0262, 0.003, -0.104 - float(i) * 0.006, dark, 20)
+
+
+# ── Телефон: экран к лицу, вспышка сзади у верхнего края. Кисть держит его снизу ──
+const PHONE_SIZE := Vector3(0.072, 0.15, 0.0085)
+
+
+# Пластина со скруглёнными углами лицом к +Z (корпус, экран)
+func _slab(parent: Node3D, side: Vector3, r: float, z: float, mat: Material) -> MeshInstance3D:
+	var ring: Array[Vector2] = []
+	for c: Vector3 in [Vector3(1, 1, 0), Vector3(-1, 1, 90), Vector3(-1, -1, 180), Vector3(1, -1, 270)]:
+		for k in range(6):
+			var a := deg_to_rad(c.z + 18.0 * float(k))
+			ring.append(Vector2(c.x * (side.x * 0.5 - r) + cos(a) * r, c.y * (side.y * 0.5 - r) + sin(a) * r))
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var put := func(p: Vector2, depth: float, n: Vector3) -> void:
+		st.set_normal(n)
+		st.set_uv(Vector2(p.x / side.x + 0.5, 0.5 - p.y / side.y))
+		st.add_vertex(Vector3(p.x, p.y, depth))
+	var h := side.z * 0.5
+	for i in range(ring.size()):
+		var a := ring[i]
+		var b := ring[(i + 1) % ring.size()]
+		put.call(Vector2.ZERO, h, Vector3.BACK)
+		put.call(b, h, Vector3.BACK)
+		put.call(a, h, Vector3.BACK)
+		put.call(Vector2.ZERO, -h, Vector3.FORWARD)
+		put.call(a, -h, Vector3.FORWARD)
+		put.call(b, -h, Vector3.FORWARD)
+		var na := Vector3(a.x, a.y, 0).normalized()
+		var nb := Vector3(b.x, b.y, 0).normalized()
+		for v: Array in [[a, h, na], [b, h, nb], [b, -h, nb], [a, h, na], [b, -h, nb], [a, -h, na]]:
+			put.call(v[0], v[1], v[2])
+	var mi := MeshInstance3D.new()
+	mi.mesh = st.commit()
+	mi.material_override = mat
+	mi.position.z = z
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(mi)
+	return mi
+
+
+func _build_left_hand_phone() -> void:
+	_phone_pivot = Node3D.new()
+	_phone_pivot.name = "PhonePivot"
+	_phone_pivot.position = Vector3(0.0, 0.015, 0.02)
+	_phone_pivot.rotation_degrees = Vector3(-16.0, 17.0, 4.0)
+	left_arm_root.add_child(_phone_pivot)
+	var frame := _hand_mat(Color(0.2, 0.21, 0.24), 0.35, 0.7)
+	var glass := _hand_mat(Color(0.015, 0.015, 0.02), 0.12, 0.2)
+	_slab(_phone_pivot, PHONE_SIZE, 0.011, 0.0, frame)
+	_slab(_phone_pivot, Vector3(0.0695, 0.1475, 0.0008), 0.0102, PHONE_SIZE.z * 0.5 + 0.0002, glass)
+	var screen := StandardMaterial3D.new()
+	screen.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	screen.albedo_color = Color(0.5, 0.5, 0.5)     # яркость на минимуме: заряд надо беречь
+	screen.albedo_texture = _phone_screen()
+	_slab(_phone_pivot, Vector3(0.0655, 0.1425, 0.0004), 0.0085, PHONE_SIZE.z * 0.5 + 0.0009, screen)
+	_build_phone_grip(_phone_pivot)
+
+
+# Экран: время, «нет сети» и включённая вспышка. Перерисовывается, только когда сменилась минута
+func _phone_screen() -> Texture2D:
+	_phone_view = SubViewport.new()
+	_phone_view.name = "PhoneScreen"
+	_phone_view.size = Vector2i(230, 500)
+	_phone_view.disable_3d = true
+	_phone_view.render_target_update_mode = SubViewport.UPDATE_ONCE
+	add_child(_phone_view)
+	var wall := TextureRect.new()
+	var grad := GradientTexture2D.new()
+	grad.gradient = Gradient.new()
+	grad.gradient.set_color(0, Color(0.1, 0.15, 0.27))
+	grad.gradient.set_color(1, Color(0.02, 0.025, 0.06))
+	grad.fill_from = Vector2(0.3, 0.0)
+	grad.fill_to = Vector2(0.6, 1.0)
+	wall.texture = grad
+	wall.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_phone_view.add_child(wall)
+	var line := func(text: String, y: float, px: int, col: Color) -> Label:
+		var l := Label.new()
+		l.text = text
+		l.position = Vector2(0, y)
+		l.size = Vector2(230, float(px) * 1.4)
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		l.add_theme_font_size_override("font_size", px)
+		l.add_theme_color_override("font_color", col)
+		_phone_view.add_child(l)
+		return l
+	line.call("Нет сети", 18.0, 17, Color(0.75, 0.78, 0.86))
+	_phone_time = line.call(Phone.now_text(), 74.0, 66, Color(0.96, 0.97, 1.0))
+	line.call("Вспышка включена", 424.0, 17, Color(0.86, 0.9, 1.0))
+	# Кнопка вспышки горит
+	var btn := Panel.new()
+	var round_box := StyleBoxFlat.new()
+	round_box.bg_color = Color(0.92, 0.95, 1.0)
+	round_box.set_corner_radius_all(28)
+	btn.add_theme_stylebox_override("panel", round_box)
+	btn.position = Vector2(87, 356)
+	btn.size = Vector2(56, 56)
+	_phone_view.add_child(btn)
+	for part: Rect2 in [Rect2(20, 13, 16, 10), Rect2(23, 25, 10, 19)]:
+		var r := ColorRect.new()
+		r.color = Color(0.1, 0.14, 0.24)
+		r.position = part.position
+		r.size = part.size
+		btn.add_child(r)
+	return _phone_view.get_texture()
+
+
+func _refresh_phone_screen() -> void:
+	if _phone_time == null or _phone_time.text == Phone.now_text():
+		return
+	_phone_time.text = Phone.now_text()
+	_phone_view.render_target_update_mode = SubViewport.UPDATE_ONCE
+
+
+# Ладонь сзади, четыре пальца выходят из-за правого края, большой лежит на левой рамке
+func _build_phone_grip(at: Node3D) -> void:
+	var skin := _hand_mat(Color(0.58, 0.42, 0.33), 0.62)
+	skin.rim_enabled = true
+	skin.rim = 0.25
+	var nail := _hand_mat(Color(0.5, 0.35, 0.27), 0.7)
+	var jacket := _hand_mat(Color(0.17, 0.18, 0.2), 0.9)
+	var cuff := _hand_mat(Color(0.11, 0.115, 0.13), 0.95)
+	var hand := Node3D.new()
+	hand.name = "PhoneHand"
+	at.add_child(hand)
+	var fr := [0.0084, 0.0088, 0.0086, 0.0074]
+	for i in range(4):
+		var y := 0.004 - float(i) * 0.0195
+		var r: float = fr[i]
+		var p0 := Vector3(-0.012, y - 0.004, -0.0155)
+		var p1 := Vector3(0.03, y, -0.0165)
+		var p2 := Vector3(0.0445, y + 0.002, -0.004)
+		var p3 := Vector3(0.0375 - 0.0015 * float(i), y + 0.004, 0.0105)
+		_seg(hand, p0, p1, r, skin)
+		_seg(hand, p1, p2, r * 0.95, skin)
+		_seg(hand, p2, p3, r * 0.86, skin)
+		_blob(hand, p3 + Vector3(0.0005, 0.001, 0.0065), Vector3(0.0052, 0.0055, 0.0022), Vector3(0, 20, 0), nail)
+	# Ладонь и основание большого пальца
+	_blob(hand, Vector3(-0.016, -0.036, -0.019), Vector3(0.034, 0.05, 0.015), Vector3(0, 0, 6), skin)
+	_blob(hand, Vector3(-0.034, -0.058, -0.01), Vector3(0.018, 0.03, 0.016), Vector3(0, 0, 14), skin)
+	_seg(hand, Vector3(-0.04, -0.058, -0.004), Vector3(-0.045, -0.026, 0.005), 0.0112, skin)
+	_seg(hand, Vector3(-0.045, -0.026, 0.005), Vector3(-0.0385, 0.003, 0.0125), 0.0094, skin)
+	_seg(hand, Vector3(-0.0385, 0.003, 0.0125), Vector3(-0.031, 0.02, 0.0125), 0.0084, skin)
+	_blob(hand, Vector3(-0.0305, 0.02, 0.0195), Vector3(0.0055, 0.0068, 0.0022), Vector3(0, 0, -18), nail)
+	# Запястье и рукав уходят вниз, за край экрана
+	var wrist := Vector3(-0.022, -0.088, -0.014)
+	var dir := Vector3(-0.2, -0.86, 0.46).normalized()
+	_seg(hand, Vector3(-0.02, -0.06, -0.017), wrist, 0.022, skin)
+	_seg(hand, wrist, wrist + dir * 0.05, 0.023, skin)
+	var c0 := wrist + dir * 0.035
+	_seg(hand, c0, c0 + dir * 0.025, 0.031, cuff)
+	_seg(hand, c0 + dir * 0.02, c0 + dir * 0.36, 0.04, jacket)
 
 
 # ── Левая кисть: пальцы обхватывают корпус снизу, большой палец лежит сверху ──
@@ -470,8 +680,9 @@ func _build_left_hand_grip(fl_pivot: Node3D) -> void:
 func _on_graphics_quality_changed(quality: String) -> void:
 	var is_low = (quality == "low")
 	var is_high := quality in ["ultra", "high"]
-	_hotspot_energy = 5.2 if is_high else 4.5
-	_spill_energy = 1.8 if is_high else 1.4
+	var k: Dictionary = PHONE if _light_is_phone else TORCH
+	_hotspot_energy = k.hot_high if is_high else k.hot
+	_spill_energy = k.wide_high if is_high else k.wide
 	if left_spot_light:
 		left_spot_light.shadow_enabled = not is_low
 		left_spot_light.shadow_blur = 1.4 if is_high else 1.0

@@ -151,12 +151,28 @@ func _start() -> void:
 	await wait(0.2)
 	ch.spots.box.interact(player)
 	check(ch.skull_taken, "Череп взят")
-	var next_map: String = ch.NEXT_MAP
-	await wait(1.5)
-	if DisplayServer.get_name() == "headless":
-		check(GameManager.active_map_path == next_map, "Запрошена кат-сцена «Это… моё»")
-	else:
-		check(get_tree().current_scene.scene_file_path.contains("Ch3Mine"), "Кат-сцена «Это… моё»")
+	# Кат-сцена «Это… моё» идёт поверх дома, после неё начинается бегство в той же комнате
+	var scene_node: Cutscene = null
+	for i in range(100):
+		for n in get_tree().root.get_children():
+			if n is Cutscene:
+				scene_node = n
+		if scene_node:
+			break
+		await wait(0.1)
+	check(scene_node != null and scene_node.scene_file_path.contains("Ch3Mine"), "Кат-сцена «Это… моё» поверх дома")
+	if scene_node:
+		await wait(1.0)
+		scene_node.skip()
+	for i in range(100):
+		if ch.escape != null and not ch._busy:
+			break
+		await wait(0.1)
+	check(ch.escape != null and not ch._busy and player.get("is_in_cutscene") != true, "Началось бегство, Итан свободен")
+	check(get_tree().current_scene == scene and scene.visible and ch._black.color.a < 0.05, "Дом снова на экране")
+	check(player.global_position.distance_to(ch.escape.ROOM_START) < 0.6, "Итан в комнате отца")
+	check(preload("res://scripts/SaveGame.gd").saved() == "ch3b", "Сохранение: бегство")
+	check(not ch._props.skull.visible and ch.spots.has("win0"), "Череп взят, на окне доски")
 
 	print("CHAPTER3 FAILURES: %d" % failures)
 	get_tree().quit()

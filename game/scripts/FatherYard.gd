@@ -28,6 +28,7 @@ func _ready() -> void:
 	_build_yard_hatch()
 	_build_well()
 	_build_shed_crowbar()
+	_build_marked_tree()
 	_remove_old_hatch.call_deferred()
 
 
@@ -368,6 +369,16 @@ func _build_shed_crowbar() -> void:
 	_tube(_smooth([low + Vector3(0.05, 0.0, -0.05), low, low.lerp(high, 0.5), high, high + Vector3(-0.01, 0.06, 0.05), high + Vector3(-0.012, 0.075, 0.1)], 4), 0.012, Color(0.46, 0.08, 0.06), 7)
 	var bar := _flush(_vmat(0.6, 0.3))
 	bar.name = "ShedCrowbar"
+
+
+# Первая метка отца: ствол сразу за оградой, мазки смотрят на двор. Отсюда начинается
+# тропа к дому Крейна (в конце главы 3 Итан бежит именно сюда). Строится самой последней.
+const MARKED_TREE := Vector3(-56.15, 0.0, -198.7)
+
+func _build_marked_tree() -> void:
+	_trunk(MARKED_TREE, 10.5, 0.25)
+	_flush(bark_mat(), true)
+	_white_blaze(MARKED_TREE, Vector3(0.05, 0.0, -1.0), 0.25, 10.5)
 
 
 # ── Поленница у западной стены гаража, навес и колода с топором ──

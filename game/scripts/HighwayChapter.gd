@@ -266,6 +266,20 @@ func _set_basement(on: bool) -> void:
 			n.visible = on
 
 
+# Луна освещает двор, в доме и гараже заметно темнее. В подвале свой свет (BasementChapter)
+const AMBIENT_OUT := 1.1
+const AMBIENT_IN := 0.6
+const MOON_ENERGY := 1.6
+
+func _update_night(pos: Vector3, inside: bool) -> void:
+	var node = get_parent().get("world_env_node")
+	if node == null or node.environment == null:
+		return
+	var garage := pos.x > -53.0 and pos.x < -41.0 and pos.z > -213.0 and pos.z < -204.0
+	var env: Environment = node.environment
+	env.ambient_light_energy = move_toward(env.ambient_light_energy, AMBIENT_IN if inside or garage else AMBIENT_OUT, get_process_delta_time() * 0.6)
+
+
 func _update_interior(pos: Vector3) -> void:
 	var below := pos.y < -0.8
 	var inside := pos.x > -71.0 and pos.x < -53.0 and pos.z > -231.0 and pos.z < -219.0
@@ -275,6 +289,8 @@ func _update_interior(pos: Vector3) -> void:
 		_set_interior(want)
 	if below != _basement_on:
 		_set_basement(below)
+	if not below:
+		_update_night(pos, inside)
 
 
 func _setup_missions() -> void:
@@ -352,10 +368,10 @@ func _apply_fog() -> void:
 	env.fog_sky_affect = 0.2
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color(0.22, 0.28, 0.42)
-	env.ambient_light_energy = 0.55
+	env.ambient_light_energy = AMBIENT_OUT
 	var moon = get_parent().get("moon_light")
 	if moon:
-		moon.light_energy = 0.7
+		moon.light_energy = MOON_ENERGY
 	env.fog_sun_scatter = 0.0
 	env.volumetric_fog_enabled = false
 	env.ssil_enabled = false
@@ -1087,11 +1103,15 @@ func _run_basement_wake() -> void:
 	_player.velocity = Vector3.ZERO
 	_player.rotation.y = atan2(BASEMENT_WAKE.x - BASEMENT_LOOK.x, BASEMENT_WAKE.z - BASEMENT_LOOK.z)
 	# «Продолжить» с главы 3: подвал уже позади, Итан сразу во дворе
-	if preload("res://scripts/SaveGame.gd").skip_basement:
+	var save := preload("res://scripts/SaveGame.gd")
+	if save.skip_basement:
+		var in_escape: bool = save.entry == "ch3b"
 		_player.global_position = BasementExitHatch.END_POS
 		_player.rotation.y = atan2(BasementExitHatch.END_POS.x - BasementExitHatch.END_LOOK.x, BasementExitHatch.END_POS.z - BasementExitHatch.END_LOOK.z)
 		_update_interior(BasementExitHatch.END_POS)
 		_start_drone()
+		if in_escape:
+			return           # Итан в комнате отца, кадр открывает HouseChapter3
 		await get_tree().create_timer(0.6).timeout
 		_player.set("is_in_cutscene", false)
 		create_tween().tween_property(_black, "color:a", 0.0, 1.8)
@@ -1338,15 +1358,52 @@ func _build_chapter_props() -> void:
 	_prop(Vector3(0.17, 0.035, 0.24), Vector3(-64.0, 4.25, -219.5), Vector3(0.0, 12.0, 0.0), _flat_mat(Color(0.22, 0.12, 0.07)))
 	_prop(Vector3(0.28, 0.4, 0.008), Vector3(-63.1, 5.05, -219.32), Vector3(0.0, 0.0, 1.5), paper)
 	_prop(Vector3(0.05, 0.022, 0.11), Vector3(-63.25, 4.24, -219.62), Vector3(0.0, -30.0, 0.0), dark)
-	var circle := Label3D.new()
-	circle.text = "○"
-	circle.font_size = 64
-	circle.pixel_size = 0.0016
-	circle.modulate = Color(0.6, 0.05, 0.03)
-	circle.outline_size = 0
-	add_child(circle)
-	circle.global_position = Vector3(-63.05, 4.98, -219.31)
+	_calendar(Vector3(-63.1, 5.05, -219.32))
 	_crumple_sheet.call_deferred()
+
+
+# Настенный календарь отца: ноябрь, обведена суббота, 4-е — ночь, когда Итан разбился
+func _calendar(at: Vector3) -> void:
+	var page := Node3D.new()
+	add_child(page)
+	page.global_position = at + Vector3(0.0, 0.0, -0.0052)
+	page.rotation_degrees = Vector3(0.0, 180.0, -1.5)
+	var ink := Color(0.13, 0.11, 0.1)
+	_page_text(page, "НОЯБРЬ", Vector2(0.0, 0.145), 44, ink)
+	var names := ["ПН", "ВТ", "СР", "ЧТ", "ПТ", "СБ", "ВС"]
+	for d in range(7):
+		var x := (float(d) - 3.0) * 0.036
+		var tint := Color(0.5, 0.08, 0.06) if d > 4 else ink
+		_page_text(page, names[d], Vector2(x, 0.092), 20, tint)
+		for week in range(5):
+			var day := week * 7 + d - 1        # первое число — среда
+			if day >= 1 and day <= 30:
+				_page_text(page, str(day), Vector2(x, 0.052 - 0.04 * float(week)), 26, tint)
+	var ring := MeshInstance3D.new()
+	var loop := TorusMesh.new()
+	loop.inner_radius = 0.0155
+	loop.outer_radius = 0.0185
+	loop.rings = 28
+	loop.ring_segments = 6
+	loop.material = _flat_mat(Color(0.62, 0.04, 0.03))
+	ring.mesh = loop
+	page.add_child(ring)
+	ring.position = Vector3(2.0 * 0.036, 0.052, 0.0)
+	ring.rotation_degrees = Vector3(90.0, 0.0, 0.0)
+	ring.scale = Vector3(1.15, 0.2, 1.0)
+
+
+func _page_text(page: Node3D, text: String, at: Vector2, px: int, tint: Color) -> void:
+	var l := Label3D.new()
+	l.text = text
+	l.font_size = px
+	l.pixel_size = 0.0008
+	l.modulate = tint
+	l.outline_size = 0
+	l.shaded = true
+	l.double_sided = false
+	page.add_child(l)
+	l.position = Vector3(at.x, at.y, 0.001)
 
 
 # Смятая простыня на кровати отца (по сюжету «как будто он встал минуту назад»).

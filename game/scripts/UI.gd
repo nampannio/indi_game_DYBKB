@@ -486,7 +486,7 @@ func _refresh_hotbar() -> void:
 			elif iid == "road_flare":
 				icn.set_item("flare")
 			elif iid in ["flashlight", "crowbar", "battery"]:
-				icn.set_item(iid)
+				icn.set_item("phone" if iid == "flashlight" and GameManager.light_is_phone else iid)
 			else:
 				icn.set_item("other", Color.WHITE, str(itm.get("name", "—")).substr(0, 3))
 			var count_val: int = int(itm.get("count", 1))
@@ -1798,9 +1798,9 @@ func _build_controls_help() -> void:
 	controls_help.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root_ctrl.add_child(controls_help)
 
-	var light = ["F", "фонарик", "D-Pad ▲"]
+	var light = ["F", "свет" if GameManager.light_is_phone or load("res://scripts/SaveGame.gd").skip_basement else "фонарик", "D-Pad ▲"]
 	# Подвал: фонарик разбит, зато надо уметь не дышать
-	if GameManager.wake_in_basement and not preload("res://scripts/SaveGame.gd").skip_basement:
+	if get_parent().has_node("BasementChapter") and not preload("res://scripts/SaveGame.gd").skip_basement:
 		light = ["Q (зажать)", "не дышать", "Y (зажать)"]
 	var rows = [
 		["WASD", "идти", "левый стик"],

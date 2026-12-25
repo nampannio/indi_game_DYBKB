@@ -1053,8 +1053,13 @@ func _spawn_player() -> void:
 		# Объявления и посадка в машину → дорога и авария (Jan-ky)
 		add_child(preload("res://scripts/cutscenes/StreetCar.gd").new())
 
-	# Фонарик ищут только в квартире; на остальных картах он уже в руке (если пролог пропустили)
-	if not _is_apartment() and not GameManager.has_flashlight:
+	# Фонарик ищут только в квартире; на остальных картах он уже в руке (если пролог пропустили).
+	# В подвале он разбит, поэтому в лесу светит телефон, а на заправке уже утро
+	if _is_gas_station():
+		GameManager.take_flashlight_away()
+	elif _is_crane_house():
+		GameManager.give_flashlight(true, true)
+	elif not _is_apartment() and (GameManager.light_is_phone or not GameManager.has_flashlight):
 		GameManager.give_flashlight(true)
 
 	var p = load("res://scenes/Player.tscn").instantiate() as CharacterBody3D

@@ -797,6 +797,7 @@ func _process(delta: float) -> void:
 func _new_game() -> void:
 	VHSOverlay.glitch(1.0)
 	SaveGame.skip_basement = false
+	SaveGame.entry = ""
 	preload("res://scripts/cutscenes/PrologueFlow.gd").start_new_game(get_tree())
 
 func _continue_game(chapter: String) -> void:

@@ -353,6 +353,75 @@ func _bottle(pos: Vector3, r: float, h: float, col: Color, cap: Color) -> void:
 	], cap, at, 3)
 
 
+# ── Лес: ствол без нижних веток и отцовская метка ──
+
+static var _bark_mat: StandardMaterial3D
+static var _paint_mat: StandardMaterial3D
+
+static func bark_mat() -> StandardMaterial3D:
+	if _bark_mat == null:
+		_bark_mat = CutsceneKit.tmat("board_weathered.png", Color.WHITE, 0.9, 0.98).duplicate()
+		_bark_mat.vertex_color_use_as_albedo = true
+		_bark_mat.vertex_color_is_srgb = true
+	return _bark_mat
+
+
+func _trunk(pos: Vector3, tall: float, r: float) -> void:
+	var col := Color(0.2, 0.16, 0.13)
+	_base = _xf(pos)
+	var lean := Vector3(_rng.randf_range(-0.2, 0.2), tall, _rng.randf_range(-0.2, 0.2))
+	var radius := func(k: float) -> float:
+		return lerpf(r, r * 0.3, k) * (1.0 + 0.5 * pow(maxf(0.0, 1.0 - k * 14.0), 2.0))
+	var colour := func(k: float) -> Color:
+		return col.darkened(0.12 + 0.12 * sin(k * 40.0))
+	_tube([Vector3.ZERO, lean * 0.08, lean * 0.3, lean * 0.65, lean], radius, colour, 10, 1.0, Vector3.RIGHT)
+	for k in range(9):
+		var y := _rng.randf_range(2.2, tall * 0.9)
+		var a := _rng.randf() * TAU
+		var from := lean * (y / tall)
+		var l := _rng.randf_range(0.5, 1.5)
+		_pipe(from, from + Vector3(cos(a) * l, _rng.randf_range(-0.25, 0.15), sin(a) * l), 0.018, col.darkened(0.25))
+	_base = Transform3D.IDENTITY
+
+
+# Радиус этого ствола на высоте y
+func _trunk_r(r: float, tall: float, y: float) -> float:
+	return lerpf(r, r * 0.3, y / tall)
+
+
+# Метка отца: три косых мазка белой краской, с той стороны, откуда идёт тропа.
+# Краска чуть светится, иначе ночью в тумане её не найти.
+func _white_blaze(tree: Vector3, face: Vector3, r: float, tall: float) -> void:
+	if _paint_mat == null:
+		_paint_mat = StandardMaterial3D.new()
+		_paint_mat.vertex_color_use_as_albedo = true
+		_paint_mat.vertex_color_is_srgb = true
+		_paint_mat.roughness = 0.75
+		_paint_mat.emission_enabled = true
+		_paint_mat.emission = Color(0.8, 0.86, 0.9)
+		_paint_mat.emission_energy_multiplier = 0.1
+	_base = _xf(tree, Vector3(0, rad_to_deg(atan2(face.x, face.z)), 0))
+	var paint := Color(0.86, 0.87, 0.82)
+	for k in range(3):
+		var y := 1.3 + float(k) * 0.19
+		var on_bark := _trunk_r(r, tall, y) * 0.99
+		var reach := _rng.randf_range(0.6, 0.78)                 # на сколько мазок огибает ствол
+		var slope := _rng.randf_range(0.3, 0.42)
+		var line := []
+		for s in range(9):
+			var a := lerpf(-reach, reach, float(s) / 8.0)
+			line.append(Vector3(sin(a) * on_bark, y + a * on_bark * slope, cos(a) * on_bark))
+		var brush := func(t: float) -> float:
+			return 0.034 * pow(sin(PI * clampf(t * 0.94 + 0.05, 0.0, 1.0)), 0.4) * (0.94 + 0.06 * sin(t * 23.0 + float(k)))
+		_tube(line, brush, paint.darkened(0.03 * float(k)), 6, 0.26, Vector3.UP)
+		# Подтёки с нижнего края
+		for s in range(2):
+			var a := _rng.randf_range(-reach * 0.7, reach * 0.7)
+			var top := Vector3(sin(a) * (on_bark + 0.004), y + a * on_bark * slope - 0.024, cos(a) * (on_bark + 0.004))
+			_pipe(top, top + Vector3(0, -_rng.randf_range(0.03, 0.085), 0), 0.0045, paint.darkened(0.08))
+	_flush(_paint_mat)
+
+
 # ── Сборка ──
 
 # Математику слияния считают все ядра, поэтому карта строится заметно быстрее.

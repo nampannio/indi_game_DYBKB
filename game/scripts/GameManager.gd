@@ -122,6 +122,7 @@ var stored_props:       Array[Dictionary] = []
 var has_flashlight:  bool = true
 var flashlight_out:  bool = true
 var flashlight_broken: bool = false   # глава 2: разбит, в ячейках его нет
+var light_is_phone: bool = false      # с главы 3 светит вспышка телефона: своего фонарика больше нет
 
 # ──────────────────────────────────────────────
 #  Батарейки для фонарика
@@ -773,10 +774,10 @@ func get_backpack_items() -> Array[Dictionary]:
 	if has_flashlight:
 		items.append({
 			"id": "flashlight",
-			"name": "Фонарик",
+			"name": "Телефон" if light_is_phone else "Фонарик",
 			"icon": "—",
 			"count": 1,
-			"desc": "Металлический фонарик. [F] — включить / выключить."
+			"desc": "Вспышка телефона вместо фонарика. [F] — включить / выключить." if light_is_phone else "Металлический фонарик. [F] — включить / выключить."
 		})
 
 	# 1. Бутылки в слотах не показываются: они есть с самого начала и занимали место.
@@ -910,7 +911,8 @@ func set_flashlight_out(out: bool) -> void:
 	emit_signal("inventory_changed")
 
 
-func give_flashlight(take_out: bool = true) -> void:
+func give_flashlight(take_out: bool = true, phone: bool = false) -> void:
+	light_is_phone = phone
 	if not has_flashlight and active_item_index >= 0:
 		active_item_index += 1   # фонарик встаёт в первый слот, остальное сдвигается
 	has_flashlight = true
@@ -920,6 +922,7 @@ func give_flashlight(take_out: bool = true) -> void:
 
 
 func take_flashlight_away(broken: bool = false) -> void:
+	light_is_phone = false
 	flashlight_broken = broken
 	if has_flashlight and active_item_index > 0:
 		active_item_index -= 1
@@ -1015,7 +1018,7 @@ func drop_backpack_slot(idx: int, custom_drop_pos: Vector3 = Vector3.ZERO) -> bo
 	# Фонарик не выбрасывается: без него в лесу делать нечего
 	if item_id == "flashlight":
 		if ui_ref and ui_ref.has_method("show_hint"):
-			ui_ref.call("show_hint", "Фонарик лучше не выбрасывать", 2.0)
+			ui_ref.call("show_hint", "Телефон ещё нужен" if light_is_phone else "Фонарик лучше не выбрасывать", 2.0)
 		return false
 
 	var spawned: Node = null

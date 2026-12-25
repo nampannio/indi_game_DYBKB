@@ -558,6 +558,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 # Убирает подсказку, прицел и обводку: дальше управляет сценка, и обновлять их некому
 var _hover_cleared := false
+var _modal_cleared := false
 
 func clear_hover() -> void:
 	_remove_highlight()
@@ -621,10 +622,14 @@ func _physics_process(delta: float) -> void:
 			GameManager.close_note()
 		return
 
-	if GameManager.is_backpack_open:
+	if GameManager.is_backpack_open:   # открыта записка, щиток или замок
+		if not _modal_cleared:
+			_modal_cleared = true
+			clear_hover()
 		velocity = Vector3.ZERO
 		move_and_slide()
 		return
+	_modal_cleared = false
 
 	# ── Обзор правым стиком геймпада (Камера) ──
 	var joy_look_x = Input.get_joy_axis(0, JOY_AXIS_RIGHT_X)
@@ -1644,7 +1649,10 @@ func _update_flashlight(_delta: float) -> void:
 func _press_flashlight_key() -> void:
 	if not GameManager.has_flashlight:
 		if GameManager.ui_ref and GameManager.ui_ref.has_method("show_hint"):
-			GameManager.ui_ref.call("show_hint", "Фонарик разбит" if GameManager.flashlight_broken else "Фонарика нет", 1.6)
+			var why := "Фонарик разбит" if GameManager.flashlight_broken else "Фонарика нет"
+			if "заправка" in GameManager.active_map_path.to_lower():
+				why = "Уже светло"
+			GameManager.ui_ref.call("show_hint", why, 1.6)
 		return
 	if not GameManager.flashlight_out:
 		GameManager.set_flashlight_out(true)
@@ -1660,6 +1668,7 @@ func _press_flashlight_key() -> void:
 func _on_flashlight_equip_changed(is_out: bool) -> void:
 	flashlight_on = is_out
 	if player_hands:
+		player_hands.set_light_kind(GameManager.light_is_phone)
 		player_hands.set_flashlight_out(is_out, true)
 	GameManager.emit_signal("flashlight_toggled", flashlight_on)
 

@@ -180,8 +180,9 @@ static func _rod(g: NatureKit.Geo, a: Vector3, b: Vector3, r0: float, r1: float)
 
 # Окно единичного размера: низ в y = 0, лицо смотрит в +Z.
 # Варианты отличаются тем, как именно его заколотили.
-static func window_mesh(variant: int) -> ArrayMesh:
-	var key := "win_%d" % variant
+# bare: доски уже сорваны, за рамой чернота
+static func window_mesh(variant: int, bare: bool = false) -> ArrayMesh:
+	var key := "win_%d%s" % [variant, "_bare" if bare else ""]
 	if _meshes.has(key):
 		return _meshes[key]
 	var frame := NatureKit.Geo.new()
@@ -240,8 +241,30 @@ static func window_mesh(variant: int) -> ArrayMesh:
 	gm.albedo_color = Color(0.015, 0.02, 0.028)
 	gm.metallic = 0.7
 	gm.roughness = 0.12
+	if bare:
+		gm.albedo_color = Color(0.004, 0.005, 0.009)
+		gm.metallic = 0.0
+		gm.roughness = 1.0
 	glass.commit(mesh, gm)
-	boards.commit(mesh, wood_mat("board_weathered.png", Color.WHITE, 1.1))
+	if not bare:
+		boards.commit(mesh, wood_mat("board_weathered.png", Color.WHITE, 1.1))
+		nails.commit(mesh, metal_mat(Color(0.14, 0.13, 0.12), 0.6))
+	_meshes[key] = mesh
+	return mesh
+
+
+# Доска с двумя гвоздями, середина в нуле: её отрывают от окна отдельно
+static func loose_board_mesh(length: float, height: float, tone: float = 0.95) -> ArrayMesh:
+	var key := "board_%.2f_%.2f_%.2f" % [length, height, tone]
+	if _meshes.has(key):
+		return _meshes[key]
+	var wood := NatureKit.Geo.new()
+	var nails := NatureKit.Geo.new()
+	_box(wood, Vector3.ZERO, Vector3(length, height, 0.024), Color(tone, tone, tone))
+	for sx in [-1.0, 1.0]:
+		_box(nails, Vector3(sx * (length * 0.5 - 0.09), 0.0, 0.015), Vector3(0.022, 0.022, 0.007))
+	var mesh := ArrayMesh.new()
+	wood.commit(mesh, wood_mat("board_weathered.png", Color.WHITE, 1.1))
 	nails.commit(mesh, metal_mat(Color(0.14, 0.13, 0.12), 0.6))
 	_meshes[key] = mesh
 	return mesh

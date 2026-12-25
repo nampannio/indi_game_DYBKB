@@ -8,24 +8,32 @@ const PATH := "user://save.cfg"
 const MAIN := "res://scenes/Main.tscn"
 const HIGHWAY := "res://scenes/Шоссе.json"
 
-const ORDER := ["flat", "street", "ch1", "ch2", "ch3", "ch4", "finale"]
+# clock: который час в начале главы (телефон). За городом связи нет, поэтому
+# позвонить в полицию из дома отца нельзя. night: уже за полночь, воскресенье.
+const ORDER := ["flat", "street", "ch1", "ch2", "ch3", "ch3b", "ch4", "finale"]
 const CHAPTERS := {
-	"flat":   {"title": "ПРОЛОГ",  "name": "ТРЕТЬЯ НЕДЕЛЯ", "map": "res://scenes/Квартира.json",
+	"flat":   {"title": "ПРОЛОГ",  "name": "ТРЕТЬЯ НЕДЕЛЯ", "map": "res://scenes/Квартира.json", "clock": "18:40",
 		"tip": "Телефон всегда с собой: [P]."},
-	"street": {"title": "ПРОЛОГ",  "name": "НОЧНАЯ ДОРОГА", "map": "res://scenes/Улица.json", "tip": ""},
-	"ch1":    {"title": "ГЛАВА 1", "name": "ДОМ ОТЦА", "map": HIGHWAY,
+	"street": {"title": "ПРОЛОГ",  "name": "НОЧНАЯ ДОРОГА", "map": "res://scenes/Улица.json", "clock": "20:15", "tip": ""},
+	"ch1":    {"title": "ГЛАВА 1", "name": "ДОМ ОТЦА", "map": HIGHWAY, "clock": "23:36", "far": true,
 		"tip": "Бег слышно по всему дому. Шаг — почти нет."},
-	"ch2":    {"title": "ГЛАВА 2", "name": "ПОДВАЛ", "map": HIGHWAY,
+	"ch2":    {"title": "ГЛАВА 2", "name": "ПОДВАЛ", "map": HIGHWAY, "clock": "01:12", "far": true, "night": true,
 		"tip": "Оно зовёт чужими голосами. Не отвечай."},
-	"ch3":    {"title": "ГЛАВА 3", "name": "КОРОБКА", "map": HIGHWAY,
+	"ch3":    {"title": "ГЛАВА 3", "name": "КОРОБКА", "map": HIGHWAY, "clock": "02:38", "far": true, "night": true,
 		"tip": "Дверь можно приоткрыть тихо: колесо мыши."},
-	"ch4":    {"title": "ГЛАВА 4", "name": "ДОМ КРЕЙНА", "map": "res://scenes/Лесная_тропа.json",
+	"ch3b":   {"title": "ГЛАВА 3", "name": "БЕГСТВО", "map": HIGHWAY, "clock": "03:17", "far": true, "night": true,
+		"tip": "Оно слышит шаги. Замри, пока оно рядом."},
+	"ch4":    {"title": "ГЛАВА 4", "name": "ДОМ КРЕЙНА", "map": "res://scenes/Лесная_тропа.json", "clock": "03:51", "far": true, "night": true,
 		"tip": "Отец оставил зарубки на деревьях. Они ведут к дому."},
-	"finale": {"title": "ФИНАЛ",   "name": "ЗАПРАВКА", "map": "res://scenes/Заправка.json", "tip": ""},
+	"finale": {"title": "ФИНАЛ",   "name": "ЗАПРАВКА", "map": "res://scenes/Заправка.json", "clock": "08:20", "night": true, "tip": ""},
 }
+
+const ENTRIES := ["ch3b"]
 
 # Глава 3 идёт на той же карте сразу после подвала: подвал готовится, но не проигрывается
 static var skip_basement := false
+# Точка внутри карты («ch3b» — бегство из дома): её скрипт сам забирает и стирает
+static var entry := ""
 # Глава, которая идёт сейчас (для «Начать заново»)
 static var playing := ""
 
@@ -40,6 +48,8 @@ static func _path() -> String:
 
 # Какая глава начинается на этой карте. Пустая строка — карта не из истории.
 static func chapter_of(map_path: String, in_basement: bool) -> String:
+	if entry != "" and CHAPTERS[entry]["map"] == map_path:
+		return entry
 	if map_path == HIGHWAY:
 		if not in_basement:
 			return "ch1"
@@ -63,6 +73,10 @@ static func reach(id: String) -> void:
 	playing = id
 	if not CHAPTERS.has(id):
 		return
+	var ch: Dictionary = CHAPTERS[id]
+	Phone.start_clock(ch["clock"])
+	Phone.has_signal = not ch.has("far")
+	Phone.date_text = "Воскресенье" if ch.has("night") else "Суббота"
 	var cfg := ConfigFile.new()
 	cfg.set_value("game", "chapter", id)
 	cfg.save(_path())
@@ -94,8 +108,9 @@ static func open(id: String) -> void:
 	GameManager.active_map_path = CHAPTERS[id]["map"]
 	GameManager.intro_cutscene_played = id not in ["flat", "street"]
 	GameManager.intro_epilogue = false
-	GameManager.wake_in_basement = id in ["ch2", "ch3"]
-	skip_basement = id == "ch3"
+	GameManager.wake_in_basement = id in ["ch2", "ch3", "ch3b"]
+	skip_basement = id in ["ch3", "ch3b"]
+	entry = id if id in ENTRIES else ""
 	GameManager.change_scene_fast(MAIN)
 
 

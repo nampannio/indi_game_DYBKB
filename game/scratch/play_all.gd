@@ -5,7 +5,7 @@ extends Node
 # пишет «ПРОБЛЕМА» и помогает себе, чтобы прогон дошёл до конца.
 #   без окна и быстро:  --headless --fixed-fps 60 --path game res://scratch/play_all.tscn
 #   со снимками:        --path game --resolution 1280x720 res://scratch/play_all.tscn -- out=<папка>
-#   кусок игры:         -- from=ch2 to=ch3   (new, flat, street, ch1, ch2, ch3, ch4, finale)
+#   кусок игры:         -- from=ch2 to=ch3   (new, flat, street, ch1, ch2, ch3, ch3b, ch4, finale)
 const MAIN := "res://scenes/Main.tscn"
 const MENU := "res://scenes/Menu.tscn"
 const FLOW := preload("res://scripts/cutscenes/PrologueFlow.gd")
@@ -100,7 +100,10 @@ func _process(delta: float) -> void:
 		if t.visible and not t.is_queued_for_deletion() and t._index < t._steps.size() and t.current_text() != "" and t.current_text() != _last_task:
 			_last_task = t.current_text()
 			note("ЗАДАЧА: " + _last_task)
-	if int(clock / 6.0) != int((clock - delta) / 6.0) and node("HouseChapter3") and node("HouseChapter3").creature and pl():
+	if int(clock / 6.0) != int((clock - delta) / 6.0) and node("HouseChapter3") and node("HouseChapter3").escape and pl():
+		var e = node("HouseChapter3").escape
+		print("      · %.0f [%d] бегство, шаг %d: игрок %s, существо %s" % [clock, e.catches, e.step, _v(pl().global_position), _v(e.enemy.global_position) if e.enemy.visible else "не видно"])
+	elif int(clock / 6.0) != int((clock - delta) / 6.0) and node("HouseChapter3") and node("HouseChapter3").creature and pl():
 		var c = node("HouseChapter3").creature
 		print("      · %.0f [%d] игрок %s%s, существо %s %s ИИ=%s, обход %d, видит=%s" % [clock, c.catches, _v(pl().global_position), " спрятан" if pl().get("is_hiding") else "", _v(c.enemy.global_position), c.mode, c.enemy.get("state"), c.route_i, c.enemy.call("_can_see_player")])
 	_shot_t += delta
@@ -512,12 +515,12 @@ func _start() -> void:
 			sd = int(a.substr(5))
 	seed(sd)
 	GameManager.reset_state()
-	var order := ["new", "flat", "street", "ch1", "ch2", "ch3", "ch4", "finale"]
+	var order := ["new", "flat", "street", "ch1", "ch2", "ch3", "ch3b", "ch4", "finale"]
 	var first := order.find(from)
-	if from == "ch3":
-		pass   # главу 3 открывает play_ch3 через сохранение
+	if from in ["ch3", "ch3b"]:
+		pass   # главу 3 и бегство открывают play_ch3 и play_escape через сохранение
 	elif first > 0:
-		GameManager.active_map_path = "res://scenes/" + ["", "Квартира", "Улица", "Шоссе", "Шоссе", "Шоссе", "Лесная_тропа", "Заправка"][first] + ".json"
+		GameManager.active_map_path = "res://scenes/" + ["", "Квартира", "Улица", "Шоссе", "Шоссе", "Шоссе", "Шоссе", "Лесная_тропа", "Заправка"][first] + ".json"
 		GameManager.wake_in_basement = from in ["ch2", "ch3"]
 		get_tree().change_scene_to_file(MAIN)
 	else:
@@ -530,6 +533,7 @@ func _start() -> void:
 			"ch1": await play_ch1()
 			"ch2": await play_ch2()
 			"ch3": await play_ch3(from == "ch3")
+			"ch3b": await play_escape(from == "ch3b")
 			"ch4": await play_ch4()
 			"finale": await play_finale()
 		if order[i] == to_part:
@@ -983,6 +987,46 @@ func play_ch3(jump := false) -> void:
 	_catches += ch.creature.catches
 	note("дом: поимок %d, %.0f с" % [ch.creature.catches, clock - t0])
 	await h_act(ch, "box", func(): return not is_instance_valid(ch) or ch.skull_taken, "череп")
+
+
+# Бегство: доски с окна, гараж, крыша, карта с керосином, ограда
+func play_escape(jump := false) -> void:
+	if jump:
+		preload("res://scripts/SaveGame.gd").open("ch3b")
+		await wait(1.0)
+	if not await until(func(): return node("HouseChapter3") != null and node("HouseChapter3").escape != null and not node("HouseChapter3")._busy and free_now(), "бегство", 240.0):
+		return
+	var ch := node("HouseChapter3")
+	var e: Node = ch.escape
+	var t0 := clock
+	for i in 3:
+		await act(spot_of(ch, "win%d" % i), func(): return not ch.spots.has("win%d" % i), "доска на окне отца %d" % (i + 1))
+		await wait(1.2)
+	await act(spot_of(ch, "win_out"), func(): return e.step >= e.Step.YARD, "вылезти в окно")
+	await until(free_now, "приземлился", 10.0)
+	note("дверь продержалась бы ещё %.0f с" % (e._door_time - (clock - t0)))
+	while e.step == e.Step.YARD:
+		await walk(Vector3(-47.0, 0.12, -214.7), "к воротам гаража", 0.35, Callable(), true)
+		face(Vector3(-47.0, 1.4, -212.0))
+		Input.action_press("crouch")
+		Input.action_press("move_forward")
+		await until(func(): return e.step == e.Step.GATE and pl().global_position.z > -212.0, "", 6.0)
+		Input.action_release("move_forward")
+		Input.action_release("crouch")
+		await wait(0.4)
+	note("в гараже за %.1f с, существо выйдет через %.1f с" % [e._t, e._comes_out() - e._t])
+	await act(spot_of(ch, "gate_down"), func(): return e.step >= e.Step.ROOF, "опустить ворота")
+	await until(func(): return e.step == e.Step.GARAGE, "ушло с крыши", 40.0)
+	await act(spot_of(ch, "map"), func(): return e.has_map, "карта леса")
+	await read_paper(ch)
+	await act(spot_of(ch, "kerosene"), func(): return e.has_kerosene, "керосин")
+	await act(spot_of(ch, "gate_up"), func(): return e.step >= e.Step.READY, "поднять ворота")
+	await wait(1.7)
+	await walk(Vector3(-55.7, 0.12, -214.4), "из гаража", 0.6, Callable(), true)
+	await walk(Vector3(-57.0, 0.12, -201.6), "к ограде", 0.7, Callable(), true)
+	await act(spot_of(ch, "fence"), func(): return not is_instance_valid(e) or e.step == e.Step.DONE, "через ограду")
+	_catches += e.catches if is_instance_valid(e) else 0
+	note("бегство: поимок %d, %.0f с" % [e.catches if is_instance_valid(e) else 0, clock - t0])
 
 
 func play_ch4() -> void:

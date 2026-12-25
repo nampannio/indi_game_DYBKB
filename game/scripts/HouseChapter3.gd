@@ -6,7 +6,7 @@ extends "res://scripts/BasementChapter.gd"
 # тряпки из комода под ножки кровати → кровать отодвигается тихо → наступить на доски,
 # одна скрипит → под ней коробка, заперта → письма Сэма на столе → ключ в часах с
 # кукушкой в коридоре (кукушку придержать, иначе бьют) → коробка: записка отца и череп →
-# кат-сцена «Это… моё» (Ch3Mine).
+# кат-сцена «Это… моё» (Ch3Mine) → бегство через окно и гараж в лес (HouseEscape).
 #
 # Предметы — модели HouseProps (Куро, узел в главе «Шоссе»): здесь только действия,
 # а движения делают их методы (tear_off, move_bed, lift_plank, open_box, take_key…).
@@ -15,9 +15,11 @@ extends "res://scripts/BasementChapter.gd"
 
 const CH3_MINE := "res://scenes/cutscenes/Ch3Mine.tscn"
 const HouseCreature := preload("res://scripts/HouseCreature.gd")
+const HouseEscape := preload("res://scripts/HouseEscape.gd")
+const PANTRY_WINDOWS := [[1113, 0], [1114, 1]]     # окно кладовки снаружи и изнутри
 const FATHER_ROOM_POINT := Vector3(-62.5, 3.55, -221.0)
 const MAIN_SCENE := "res://scenes/Main.tscn"
-const NEXT_MAP := "res://scenes/Лесная_тропа.json"   # глава 4 (пока без гаража)
+const NEXT_MAP := "res://scenes/Лесная_тропа.json"   # глава 4
 
 const CROWBAR_AT := Vector3(-71.5, 0.45, -238.9)   # у западной стены сарая
 const SAM_DOOR := Vector3(-59.0, 3.48, -228.0)
@@ -44,7 +46,7 @@ const RAGS_NEEDED := 4
 const CUCKOO_HOLD_WINDOW := 1.6
 
 const LETTERS := "«Итан, папа сегодня спрашивал про тебя. Я сказал, что ты сдаёшь экзамены. Он улыбнулся. Я опять не отправлю это письмо: он запретил тебя звать».\n\n«Оно снова ходило вокруг дома. Папа говорит, что, пока ты далеко, ты в безопасности. Я ненавижу, что ты думаешь, будто мы тебя бросили. Но лучше так».\n\n«Папы больше нет. Оно пришло ночью. Я слышал, как оно говорило его голосом. Ключ от папиной коробки я спрятал там, где мы прятали секреты. Ты помнишь. Если ты когда-нибудь это прочитаешь, значит, ты всё-таки вернулся. Прости меня»."
-const FATHER_LAST := "Это череп того самого оленя. Крейн надел его шкуру, и с тех пор это его настоящее тело. Шкуры, которые оно носит, — просто одежда. Пока череп цел, оно не умрёт.\n\nЯ нашёл череп в его логове, у старого колодца, и украл его. С тех пор оно не могло зайти в дом, пока я был жив и держал его рядом.\n\nЧтобы его остановить, нужно сжечь череп и назвать его настоящим именем. Не скинволкер, не оно. Джозеф Крейн. Оно забыло, кем было. Когда вспомнит, оно станет тем, кем было на самом деле: мёртвым человеком.\n\nЯ не решился. Я боялся, что, если ошибусь, оно заберёт мальчиков.\n\nСэм, если ты это читаешь, — сожги его. Итан, если это ты, — прости, что держал тебя так далеко. Я люблю вас обоих."
+const FATHER_LAST := "Это череп того самого оленя. Крейн надел его шкуру, и с тех пор это его настоящее тело. Шкуры, которые оно носит, — просто одежда. Пока череп цел, оно не умрёт.\n\nЯ нашёл череп в его логове, у старого колодца, и украл его. С тех пор оно не могло зайти в дом, пока я был жив и держал его рядом.\n\nЧтобы его остановить, нужно сжечь череп и назвать его настоящим именем. Не скинволкер, не оно. Джозеф Крейн. Оно забыло, кем было. Когда вспомнит, оно станет тем, кем было на самом деле: мёртвым человеком.\n\nВ нашей печи череп не горит, я пробовал. Где он сгорит, я отметил на карте, она в гараже. Сам дойти не решился: если ошибусь, некому будет беречь мальчиков.\n\nСэм, если ты это читаешь, — сожги его. Итан, если это ты, — прости, что держал тебя так далеко. Я люблю вас обоих."
 
 var has_crowbar := false
 var boards_left := 0
@@ -60,7 +62,9 @@ var has_key := false
 var clock_rang := false
 var box_open := false
 var skull_taken := false
+var escape: Node               # бегство после черепа (HouseEscape)
 
+var _only_escape := false      # «Продолжить» с бегства: коробка уже пуста
 var _last_pry := -10.0
 var _cuckoo_open_at := -1.0
 var _bed: Node3D
@@ -70,8 +74,14 @@ var _crowbar: Node3D
 
 func _ready() -> void:
 	name = "HouseChapter3"
-	preload("res://scripts/SaveGame.gd").reach("ch3")
+	var save := preload("res://scripts/SaveGame.gd")
+	_only_escape = save.entry == "ch3b"
+	save.entry = ""
+	if not _only_escape:
+		save.reach("ch3")
 	_build_ui()
+	if _only_escape:
+		_black.color.a = 1.0
 	_begin_house.call_deferred()
 
 
@@ -91,6 +101,13 @@ func _begin_house() -> void:
 		_props.show_box(false)
 		_props.plank_stepped.connect(_on_plank_stepped)
 	_night_house()
+	for w: Array in PANTRY_WINDOWS:
+		_bare_window(w[0], w[1])
+	if _only_escape:
+		_light_phone()
+		_after_the_box()
+		_start_escape()
+		return
 	_add_house_spots()
 	_start_house_missions()
 	_light_phone()
@@ -98,6 +115,44 @@ func _begin_house() -> void:
 	creature.chapter = self
 	add_child(creature)
 	creature.begin(_player)
+
+
+# Доски на этом окне свои (HouseProps), поэтому нарисованные в самой модели убираем:
+# иначе окно выглядит забитым и после того, как всё оторвано
+func _bare_window(id: int, variant: int) -> void:
+	var root: Node = _objects.get(id)
+	var pane := root.find_child("WindowBoarded", true, false) as MeshInstance3D if root else null
+	if pane:
+		pane.mesh = HouseKit.window_mesh(variant, true)
+
+
+# Комната отца, какой её оставил Итан: кровать отодвинута, доска поднята, коробка пуста
+func _after_the_box() -> void:
+	inside = true
+	in_father_room = true
+	has_crowbar = true
+	bed_moved = true
+	board_found = true
+	board_lifted = true
+	letters_read = true
+	has_key = true
+	box_open = true
+	skull_taken = true
+	if is_instance_valid(_crowbar):
+		_crowbar.queue_free()
+	if _props == null:
+		return
+	for i in range((_props.get("pantry_boards") as Array).size()):
+		var board: Node3D = (_props.get("pantry_boards") as Array)[i]
+		_disable_collision(board)
+		board.visible = false
+	_props.move_bed(true)
+	_props.lift_plank(true)
+	_props.open_letters(true)
+	_props.take_key()
+	_props.unlock()
+	_props.open_box(true)
+	(_props.get("skull") as Node3D).visible = false
 
 
 # Свой фонарик разбит, светит телефон: ночью в доме иначе ничего не видно
@@ -198,12 +253,12 @@ func _crowbar_mesh() -> void:
 func _start_house_missions() -> void:
 	_missions = MissionTracker.new()
 	_missions.setup([
-		{"text": "Взять монтировку в сарае", "done": func(): return has_crowbar or inside},
-		{"text": "Попасть в дом", "done": func(): return inside},
-		{"text": "Попасть в комнату отца", "done": func(): return in_father_room},
-		{"text": "Найти скрипучую доску", "done": func(): return board_lifted},
-		{"text": "Найти ключ", "done": func(): return has_key},
-		{"text": "Открыть коробку", "done": func(): return box_open},
+		{"text": "Возьми монтировку в сарае", "done": func(): return has_crowbar or inside},
+		{"text": "Залезь в дом через окно кладовки", "done": func(): return inside},
+		{"text": "Поднимись в комнату отца", "done": func(): return in_father_room},
+		{"text": "Найди скрипучую доску под кроватью", "done": func(): return board_lifted},
+		{"text": "Найди ключ от коробки", "done": func(): return has_key},
+		{"text": "Открой коробку", "done": func(): return box_open},
 	])
 	add_child(_missions)
 
@@ -424,13 +479,43 @@ func _on_skull() -> void:
 	if skull_taken:
 		return
 	skull_taken = true
+	_busy = true
 	_drop_spot("box")
+	_player.set("is_in_cutscene", true)
+	await _fade(1.0, 0.3)
 	(_props.get("skull") as Node3D).visible = false
 	if creature:
 		creature.stop()
+	await Cutscene.overlay(self, CH3_MINE, {"from_gameplay": true})
+	preload("res://scripts/SaveGame.gd").reach("ch3b")
+	_start_escape()
+
+
+# Оно ломится в комнату: дальше главу ведёт HouseEscape
+func _start_escape() -> void:
+	_busy = true
 	_player.set("is_in_cutscene", true)
-	GameManager.active_map_path = NEXT_MAP
-	Cutscene.play(get_tree(), CH3_MINE, MAIN_SCENE, {"from_gameplay": true})
+	_black.color.a = 1.0
+	for key in spots.keys():
+		_drop_spot(key)
+	if is_instance_valid(_missions):
+		_missions.queue_free()
+	var was := creature
+	escape = HouseEscape.new()
+	escape.chapter = self
+	add_child(escape)
+	escape.start(_player, _props, was.enemy if was else null)
+	creature = escape
+	if was:
+		was.queue_free()
+	var chapter := get_parent().get_node_or_null("HighwayChapter")
+	if _only_escape and chapter:
+		await get_tree().create_timer(0.8, false).timeout    # кровать и доска доезжают до места
+		chapter.get("_black").color.a = 0.0
+	await get_tree().create_timer(0.3, false).timeout
+	await _fade(0.0, 0.7)
+	_player.set("is_in_cutscene", false)
+	_busy = false
 
 
 # ─── Кадр ───────────────────────────────────────────────────

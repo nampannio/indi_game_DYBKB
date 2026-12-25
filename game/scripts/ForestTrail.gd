@@ -134,9 +134,7 @@ static func spruce_cells(parent: Node3D, trees: Array) -> void:
 func _ready() -> void:
 	name = "ForestTrail"
 	_rng.seed = 41120
-	_bark = CutsceneKit.tmat("board_weathered.png", Color.WHITE, 0.9, 0.98).duplicate()
-	_bark.vertex_color_use_as_albedo = true
-	_bark.vertex_color_is_srgb = true
+	_bark = bark_mat()
 	_colliders = StaticBody3D.new()
 	_colliders.name = "TrailColliders"
 	add_child(_colliders)
@@ -237,38 +235,6 @@ func _build_trees() -> void:
 	spruce_cells(self, trees)
 
 
-func _trunk(pos: Vector3, tall: float, r: float) -> void:
-	var col := Color(0.2, 0.16, 0.13)
-	_base = _xf(pos)
-	var lean := Vector3(_rng.randf_range(-0.2, 0.2), tall, _rng.randf_range(-0.2, 0.2))
-	var radius := func(k: float) -> float:
-		return lerpf(r, r * 0.3, k) * (1.0 + 0.5 * pow(maxf(0.0, 1.0 - k * 14.0), 2.0))
-	var colour := func(k: float) -> Color:
-		return col.darkened(0.12 + 0.12 * sin(k * 40.0))
-	_tube([Vector3.ZERO, lean * 0.08, lean * 0.3, lean * 0.65, lean], radius, colour, 10, 1.0, Vector3.RIGHT)
-	for k in range(9):
-		var y := _rng.randf_range(2.2, tall * 0.9)
-		var a := _rng.randf() * TAU
-		var from := lean * (y / tall)
-		var l := _rng.randf_range(0.5, 1.5)
-		_pipe(from, from + Vector3(cos(a) * l, _rng.randf_range(-0.25, 0.15), sin(a) * l), 0.018, col.darkened(0.25))
-	_base = Transform3D.IDENTITY
-
-
-# Метка: три косые засечки ножом с той стороны, откуда идёт тропа
-func _notches(tree: Vector3, face: Vector3, r: float) -> void:
-	_base = _xf(tree, Vector3(0, rad_to_deg(atan2(face.x, face.z)), 0))
-	var sap := Color(0.42, 0.32, 0.19)
-	var old := Color(0.09, 0.06, 0.04)
-	for k in range(3):
-		var y := 1.34 + float(k) * 0.17
-		var roll := _rng.randf_range(14.0, 22.0)
-		var depth := r * 0.985
-		_bl(Vector3(0.12, 0.03, 0.016), Vector3(0, y, depth), old, Vector3(0, 0, roll))
-		_bl(Vector3(0.1, 0.017, 0.012), Vector3(0, y + 0.006, depth + 0.009), sap.darkened(_rng.randf_range(0.0, 0.25)), Vector3(0, 0, roll))
-	_base = Transform3D.IDENTITY
-
-
 func _build_marks() -> void:
 	var line := samples()
 	var walked := 0.0
@@ -292,11 +258,11 @@ func _build_marks() -> void:
 		var tall := _rng.randf_range(9.0, 12.0)
 		_trunk(tree, tall, r)
 		_flush(_bark, true)
-		var trail_side := Vector3(-normal.x - dir.x * 0.75, 0, -normal.y - dir.y * 0.75).normalized()
-		_notches(tree, trail_side, r)
-		_flush(_vmat(0.85, 0.0, false, "log"))
+		# Линия идёт от дома к началу тропы, а Итан — навстречу: мазки смотрят на него
+		var trail_side := Vector3(-normal.x + dir.x * 1.1, 0, -normal.y + dir.y * 1.1).normalized()
+		_white_blaze(tree, trail_side, r, tall)
 		_collider(tree, r + 0.05, 4.0)
-		marks.append({"pos": tree, "face": trail_side, "r": r})
+		marks.append({"pos": tree, "face": trail_side, "r": r, "tall": tall})
 	# Страница дневника прибита к последней метке перед поляной
 	if marks.size() >= 1:
 		_build_page(marks[0])

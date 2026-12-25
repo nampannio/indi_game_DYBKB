@@ -689,7 +689,7 @@ func _finish_basement() -> void:
 	if is_instance_valid(_layer):
 		_layer.visible = false
 	_show_flashlight_model(true)
-	GameManager.give_flashlight(true)
+	GameManager.give_flashlight(true, true)   # разбитый остался в подвале, дальше светит телефон
 	# Глава 3 начинается во дворе, там, где кончился лаз
 	get_parent().add_child(preload("res://scripts/HouseChapter3.gd").new())
 
@@ -863,9 +863,7 @@ func _show_flashlight_model(on: bool) -> void:
 	var hands = _player.get("player_hands")
 	if hands == null:
 		return
-	var pivot = hands.find_child("FlashlightPivot", true, false)
-	if pivot != null:
-		pivot.visible = on
+	hands.call("show_light_model", on)
 
 
 func _check_wardrobe_note() -> void:

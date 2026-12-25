@@ -104,6 +104,9 @@ var _recent_calls: Array = []  # {name, result}
 var _notes: Array = []         # журнал найденных записок {title, text}
 var _note_open := -1
 
+var _clock_from := -1         # минуты с полуночи на начало главы, -1: системные часы
+var _clock_set_at := 0
+
 var _built := false
 var _root: Control
 var _body: Control
@@ -861,8 +864,19 @@ func _refresh_if_on(page: int) -> void:
 		_render()
 
 
-func _now_text() -> String:
-	return clock_text if clock_text != "" else Time.get_time_string_from_system().substr(0, 5)
+# Время истории: с начала главы часы идут сами (SaveGame.CHAPTERS → clock)
+func start_clock(at: String) -> void:
+	_clock_from = int(at.get_slice(":", 0)) * 60 + int(at.get_slice(":", 1)) if ":" in at else -1
+	_clock_set_at = Time.get_ticks_msec()
+
+
+func now_text() -> String:
+	if clock_text != "":
+		return clock_text
+	if _clock_from >= 0:
+		var m := (_clock_from + (Time.get_ticks_msec() - _clock_set_at) / 60000) % 1440
+		return "%02d:%02d" % [m / 60, m % 60]
+	return Time.get_time_string_from_system().substr(0, 5)
 
 
 func _today_text() -> String:
@@ -888,7 +902,7 @@ func _render() -> void:
 	_decline_btn = null
 	_head.visible = _page != Page.HOME and _page != Page.CALL
 	_foot.visible = _page == Page.THREAD
-	_clock.text = _now_text()
+	_clock.text = now_text()
 	_signal_glyph.filled = has_signal
 	_signal_glyph.queue_redraw()
 	match _page:
@@ -954,7 +968,7 @@ func _back_button(action: Callable) -> Button:
 
 func _render_home() -> void:
 	_list.add_child(_gap(30))
-	_list.add_child(_centered(_now_text(), 62, C_TEXT))
+	_list.add_child(_centered(now_text(), 62, C_TEXT))
 	_list.add_child(_centered(_today_text(), 14, Color(1, 1, 1, 0.8)))
 	_list.add_child(_gap(232))
 
@@ -1171,10 +1185,10 @@ func _press_contact(contact_name: String) -> void:
 	for c in _contacts:
 		if c.name == contact_name:
 			line = str(c.get("line", ""))
-	if line != "":
+	if not has_signal:
+		_say("Нет сети. Не дозвониться.")
+	elif line != "":
 		_say(line)
-	elif not has_signal:
-		_say("Нет сети")
 	elif _chats.has(contact_name):
 		_open_thread(contact_name)
 

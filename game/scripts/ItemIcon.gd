@@ -31,6 +31,12 @@ func _draw() -> void:
 			draw_line(Vector2(12, 35), Vector2(26, 21), steel, 3.0)
 			draw_colored_polygon([Vector2(22, 19), Vector2(29, 11), Vector2(37, 19), Vector2(29, 26)], steel)
 			draw_line(Vector2(29, 11), Vector2(37, 19), Color(1.0, 0.93, 0.65), 3.0)
+		"phone":
+			draw_colored_polygon([Vector2(31, 8), Vector2(47, 1), Vector2(47, 21), Vector2(32, 15)], Color(0.82, 0.92, 1.0, 0.28))
+			draw_rect(Rect2(13, 6, 20, 36), dark)
+			draw_rect(Rect2(13, 6, 20, 36), steel, false, 2.0)
+			draw_rect(Rect2(16, 10, 14, 26), Color(0.3, 0.42, 0.62))
+			draw_line(Vector2(20, 39), Vector2(26, 39), steel, 1.5)
 		"crowbar":
 			var red := Color(0.72, 0.2, 0.16)
 			draw_line(Vector2(12, 39), Vector2(32, 15), red, 4.5)
